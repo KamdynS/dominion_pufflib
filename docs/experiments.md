@@ -116,3 +116,26 @@ Lab / Village / Festival / Sentry / Moneylender: essentially never bought.
 - Open question: is BM genuinely best here, or is self-play stuck? An engine needs several
   coordinated buys before it pays off, which random exploration rarely stumbles into, and an
   early half-built engine loses to BM — so gradient descent pushes away from it.
+
+## 2026-12-05 — Engine hunt on Deck Top (6 variations, 50M steps each, ~5 min)
+
+All: pure self-play from scratch, win/loss reward only. Evaluated vs BM + Council Room
+(greedy, 3000 games). "Max act" = most Actions played in a single turn (an engine chains many).
+
+| run | change | vs BM+CR | act/turn | max act | notable buys |
+|---|---|---|---|---|---|
+| dt_self (baseline, 60M) | — | 57.1% | 0.36 | 1.0 | Bureaucrat 1, Council Room 1 |
+| dt_ent | entropy 0.01 → 0.03 (explore more) | **59.7%** | 0.39 | ~1 | same + a sprinkle of everything |
+| dt_lam | GAE λ 0.95 → 0.99 (longer credit) | 54.0% | 0.49 | 1.8 | **~1 Laboratory** added |
+| dt_lam_ent | both | 59.5% | 0.45 | 1.5 | Lab 0.6, Harbinger 0.3 |
+| dt_big | 256×3 network + λ 0.99 | 58.4% | 0.37 | ~1 | same as baseline |
+| dt_explore | exploring starts: 50% of training games start with 3 random kingdom cards | 39.6% | 0.59 | 2.1 | **Festival 1.5 instead of Gold** |
+| dt_draw_fade | draw reward fading out + λ 0.99 | 59.6% | 0.39 | ~1 | Lab 0.2 |
+
+**No variation found an engine.** Every bot converged to Bureaucrat + Council Room Big Money
+(~8 Silver, ~2.5 Gold, 1 Bureaucrat, 1 Council Room), with small twists:
+- Longer credit assignment (λ 0.99) made it add a Laboratory — the first sign of a non-terminal
+  draw card, but just one.
+- Exploring starts made it *worse* (39.6%): it learned "Festival money" (Festivals as Gold
+  substitutes) from games that began with random action cards, which doesn't hold up.
+- Exploration, bigger network, and fading draw shaping all land within noise of the baseline.
