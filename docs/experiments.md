@@ -84,3 +84,35 @@ create an engine habit that survives even after the reward fades.
   (Militia) becomes valuable.
 
 Play against any of these: `python scripts/play.py results/b3_self_pure.pt`
+
+## 2026-12-05 — Card-indexed network + Deck Top
+
+Redesign: observations/actions are now laid out over every 2nd-edition base card (555 inputs,
+34 actions), so each card keeps its weights across kingdoms. The First Game bots were copied
+into the new layout exactly — same win rates to the decimal (e.g. b3_self_pure 58.9% / 3.3% tie).
+
+Deck Top (Artisan, Bureaucrat, Council Room, Festival, Harbinger, Laboratory, Moneylender,
+Sentry, Vassal, Village). Pure self-play, win/loss only, 60M steps (~7 min each). Measured
+against BM + Council Room (greedy, 2000–4000 games):
+
+| snapshot | dt_self (from scratch) | dt_self_warm (from the First Game bot) |
+|---|---|---|
+| 10M | 8.0% | **52.5%** |
+| 20M | 35.1% | 57.0% |
+| 31M | 52.9% | 58.2% |
+| 41M | 56.8% | 59.1% |
+| 52M | 55.5% | 60.3% |
+| final (60M) | 57.2% | **61.0%** |
+
+Head-to-head: warm beats scratch 51.0% – 43.9% (5.1% ties).
+
+**Both found the same strategy — Bureaucrat + Council Room Big Money, not an engine:**
+opens Bureaucrat/Silver (84%), one Council Room at $5, Gold at $6–7, Province at $8, Duchy
+from ~5–6 Provinces left. Final deck ≈ 7 Silver, 2.5 Gold, 1 Bureaucrat, 1.3 Council Room.
+Lab / Village / Festival / Sentry / Moneylender: essentially never bought.
+
+- Transfer works: knowledge of Silver/Gold/Province/Duchy timing carried over from First Game
+  and got the warm-started bot to 52% vs BM after 10M steps (scratch: 8%), and a better final bot.
+- Open question: is BM genuinely best here, or is self-play stuck? An engine needs several
+  coordinated buys before it pays off, which random exploration rarely stumbles into, and an
+  early half-built engine loses to BM — so gradient descent pushes away from it.
