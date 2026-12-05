@@ -8,6 +8,7 @@
 // followed by the legal-action mask (last NUM_ACTIONS floats), which the
 // policy uses to zero out illegal actions.
 #pragma once
+#include <math.h>
 #include <stdlib.h>
 #include "dominion.h"
 #include "bots.h"
@@ -203,10 +204,11 @@ void c_step(Dominion* env) {
             coef *= frac > 0 ? frac : 0;
         }
         if (coef != 0.0f) {
-            // Not clamped: a clamp gives zero signal exactly when the agent is
-            // losing badly, which is when it needs the signal most.
-            float margin = (player_vp(g, 0) - player_vp(g, 1)) / 60.0f;
-            r += coef * margin;
+            // Blend so r stays in [-1, 1]: PufferLib clamps rewards to [-1, 1],
+            // so anything added on top of a -1 loss would be erased. tanh keeps
+            // a gradient even in blowouts (a hard clamp would not).
+            float margin = tanhf((player_vp(g, 0) - player_vp(g, 1)) / 60.0f);
+            r = (1.0f - coef) * r + coef * margin;
         }
         env->rewards[0] = r;
         env->terminals[0] = 1;
