@@ -58,7 +58,7 @@ int dom_step(Handle* h, int a) {
     run_opponent(&h->env);
     write_obs(&h->env, 0);
     if (h->env.selfplay) write_obs(&h->env, 1);
-    if (g->game_over && h->log) fflush(h->log);
+    if (h->log) fflush(h->log);
     return g->game_over;
 }
 
@@ -71,6 +71,27 @@ int dom_owned(Handle* h, int p, int pile) { return h->env.game.p[p].owned[pile];
 int dom_actions_played(Handle* h, int p) { return h->env.game.p[p].stats.actions_played; }
 int dom_max_actions_turn(Handle* h, int p) { return h->env.game.p[p].stats.max_actions_turn; }
 int dom_cards_drawn(Handle* h, int p) { return h->env.game.p[p].stats.cards_drawn_actions; }
+
+// --- For interactive play (scripts/play.py) ---
+void dom_set_log_hide(Handle* h, int mask) { h->env.game.log_hide = (uint8_t)mask; }
+void dom_set_log_file(Handle* h, const char* path) {
+    if (h->log) fclose(h->log);
+    h->log = path ? fopen(path, "a") : NULL;
+    h->env.game.log = h->log;
+}
+const char* dom_decision_name(Handle* h) { return DECISION_NAMES[h->env.game.dec]; }
+int dom_legal(Handle* h, unsigned char* mask) { return game_legal(&h->env.game, mask); }
+int dom_hand(Handle* h, int p, int pile) { return h->env.game.p[p].hand[pile]; }
+int dom_play(Handle* h, int p, int pile) { return h->env.game.p[p].play[pile]; }
+int dom_deck_count(Handle* h, int p, int pile) { return h->env.game.p[p].deck_counts[pile]; }
+int dom_discard(Handle* h, int p, int pile) { return h->env.game.p[p].discard[pile]; }
+int dom_supply(Handle* h, int pile) { return h->env.game.supply[pile]; }
+int dom_cost(Handle* h, int pile) { return h->env.game.cost[pile]; }
+int dom_coins(Handle* h) { return h->env.game.coins; }
+int dom_actions(Handle* h) { return h->env.game.actions; }
+int dom_buys(Handle* h) { return h->env.game.buys; }
+int dom_ctx(Handle* h) { return h->env.game.ctx; }
+int dom_current(Handle* h) { return h->env.game.cur; }
 
 void dom_destroy(Handle* h) {
     if (h->log) fclose(h->log);

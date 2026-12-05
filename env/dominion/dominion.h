@@ -146,6 +146,7 @@ typedef struct {
 
     uint64_t rng;
     FILE* log;            // NULL = no logging (training)
+    uint8_t log_hide;     // bitmask of seats whose hand/draws are hidden in the log (human play)
     const char* names[2];
 } Game;
 
@@ -235,8 +236,9 @@ static int draw(Game* g, int pl, int n) {
         P->deck_counts[c]--;
         P->hand[c]++;
         P->hand_n++;
-        LOG(g, " %s", pile_name(g, c));
+        if (!(g->log_hide >> pl & 1)) LOG(g, " %s", pile_name(g, c));
     }
+    if (g->log_hide >> pl & 1) LOG(g, " (%d card%s)", drawn, drawn == 1 ? "" : "s");
     return drawn;
 }
 
@@ -358,7 +360,8 @@ static void start_turn(Game* g) {
         fprintf(g->log, "\n--- %s turn %d  [VP %d-%d, Provinces left %d] ---\n  hand: ",
                 g->names[g->cur], P->turns + 1, player_vp(g, 0), player_vp(g, 1),
                 g->supply[g->pile_of[PROVINCE]]);
-        log_counts(g, P->hand);
+        if (g->log_hide >> g->cur & 1) fprintf(g->log, "%d cards", P->hand_n);
+        else log_counts(g, P->hand);
         fprintf(g->log, "\n");
     }
     goto_action_phase(g);
@@ -585,10 +588,12 @@ static int game_step(Game* g, int a) {
 
 static void game_init(Game* g, const uint8_t kingdom[10], uint64_t seed) {
     FILE* log = g->log;
+    uint8_t log_hide = g->log_hide;
     const char* n0 = g->names[0] ? g->names[0] : "P0";
     const char* n1 = g->names[1] ? g->names[1] : "P1";
     memset(g, 0, sizeof(*g));
     g->log = log;
+    g->log_hide = log_hide;
     g->names[0] = n0;
     g->names[1] = n1;
     g->rng = rng_seed(seed);
