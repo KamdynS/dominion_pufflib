@@ -34,6 +34,11 @@ while p.global_step < args["train"]["total_timesteps"]:
     if env:
         env["step"] = p.global_step
         history.append(env)
+    save_every = int(os.environ.get("SAVE_EVERY", "0"))  # epochs; 0 = final only
+    if save_every and p.epoch % save_every == 0:
+        os.makedirs(os.path.join(out_dir, f"{name}_ckpt"), exist_ok=True)
+        torch.save(p.policy.state_dict(),
+                   os.path.join(out_dir, f"{name}_ckpt", f"{p.global_step // 1_000_000:05d}M.pt"))
     if p.epoch % 20 == 0 and env:
         print(f"[{name}] {p.global_step/1e6:6.1f}M  win={env.get('win', 0):.3f} vs_bm={env.get('win_vs_bm', 0):.3f} bm_frac={env.get('bm_frac', 0):.2f} "
               f"vp={env.get('vp', 0):.1f}-{env.get('opp_vp', 0):.1f} "

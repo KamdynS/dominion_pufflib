@@ -39,3 +39,29 @@ Earlier pipeline lessons (same day):
 - With γ < 1 and a loss every game, the agent learned to **stall** (Cellar loops, 430+
   decisions/game) — a delayed −1 discounts toward 0. Fixed with γ = 1.
 - PufferLib clamps rewards to [−1, 1]; shaping must be designed to fit inside it.
+
+## 2026-12-05 — Batch 2: curriculum, combined rewards, self-play (100M steps each, ~5 min)
+
+| run | setup | win vs BM (eval, greedy, 4000 games) | what it plays |
+|---|---|---|---|
+| b2_cur_win | opponents random→BM over 50M, win/loss only | 0% | beat random with junk; collapsed to stalling once all-BM |
+| b2_cur_vp | random→BM + VP margin fading out | **54.8%** | Smithy Big Money |
+| b2_combo_const | vs BM, draw + coins + VP margin, constant | 0% | Village/Smithy/Cellar draw engine, never greens |
+| b2_combo_fade | same, fading to win/loss | 0% | same; shaping habits never unlearned |
+| b2_cur_combo_fade | random→BM + combo fading | 0% | same |
+| **b2_self** | **self-play, win/loss only** (10% of envs vs BM, for measurement) | **56.9%** | Smithy Big Money, tuned |
+| b2_self_draw | self-play + draw shaping fading | 56.0% | same as b2_self |
+
+Head-to-head: b2_self vs b2_cur_vp 47.3% / 7.2% tie — about even.
+
+**Self-play with pure win/loss reward rediscovered Big Money + Smithy and beats our
+hand-coded version 57%.** It never used Villages; draw shaping early didn't change where it
+ended up. Differences from the hand-coded bot (from `scripts/strategy.py`):
+- Opens Silver/Smithy 84%, Smithy/nothing 16%; ends with 1.2 Smithies (BM bot: 1.7).
+- At $8 with 7–8 Provinces left: Province only 65% (else Gold).
+- Duchies earlier: at $5 from 6 Provinces left; at $6–7 from 4 left (over Gold).
+- Estates at $2–4 with ≤ 2 Provinces left; buys nothing at $2 early.
+
+Why the others failed: win/loss-only curriculum learns to beat *random* opponents with
+strategies that don't transfer, then gets zero signal against BM. Per-turn draw rewards
+create an engine habit that survives even after the reward fades.
