@@ -3,15 +3,16 @@
 
 #define OBS_SIZE DOM_OBS_SIZE
 #define NUM_ATNS 1
-#define ACT_SIZES {NUM_ACTIONS}
+#define ACT_SIZES {DOM_NUM_ACTIONS}
 #define OBS_TENSOR_T FloatTensor
-#define MY_ACTION_MASK NUM_ACTIONS  // used natively by the CUDA trainer
+#define MY_ACTION_MASK DOM_NUM_ACTIONS  // used natively by the CUDA trainer
 
 #define Env Dominion
 #include "vecenv.h"
 
 void my_init(Env* env, Dict* kwargs) {
     int opponent = (int)dict_get(kwargs, "opponent")->value;
+    env->kingdom_cfg = (int)dict_get(kwargs, "kingdom")->value;
     float anchor_frac = (float)dict_get(kwargs, "selfplay_bm_frac")->value;
     env->selfplay = opponent == OPP_SELFPLAY;
     env->base_opp = env->selfplay ? OPP_BM_SMITHY : opponent;
@@ -34,12 +35,10 @@ void my_init(Env* env, Dict* kwargs) {
 }
 
 // PufferLib's CPU logger holds at most 31 keys (+ "n"), unchecked in release
-// builds. Keep the total under that. Copper/Estate/Duchy/Province/Curse are
-// left out here (provinces is logged above; full decks come from eval).
-static const char* OWNED_KEYS[NUM_PILES] = {
-    NULL, "own_silver", "own_gold", NULL, NULL, NULL, NULL,
-    "own_cellar", "own_market", "own_merchant", "own_militia", "own_mine", "own_moat",
-    "own_remodel", "own_smithy", "own_village", "own_workshop",
+// builds. Keep the total under that. Kingdom piles are logged by position
+// (own_k0..own_k9 = the kingdom's cards in KINGDOMS[] order).
+static const char* KINGDOM_KEYS[10] = {
+    "own_k0", "own_k1", "own_k2", "own_k3", "own_k4", "own_k5", "own_k6", "own_k7", "own_k8", "own_k9",
 };
 
 void my_log(Log* log, Dict* out) {
@@ -62,6 +61,7 @@ void my_log(Log* log, Dict* out) {
     dict_set(out, "max_coins_turn", log->max_coins_turn);
     dict_set(out, "illegal", log->illegal);
     dict_set(out, "shaped", log->shaped);
-    for (int i = 0; i < NUM_PILES; i++)
-        if (OWNED_KEYS[i]) dict_set(out, OWNED_KEYS[i], log->owned[i]);
+    dict_set(out, "own_silver", log->silver);
+    dict_set(out, "own_gold", log->gold);
+    for (int k = 0; k < 10; k++) dict_set(out, KINGDOM_KEYS[k], log->kingdom[k]);
 }

@@ -1,6 +1,7 @@
 // sim.c — command-line driver for the Dominion engine.
 //   sim log   <seed> [p0] [p1]   print one full game
 //   sim match <games> [p0] [p1]  win rates, game lengths, speed
+// Kingdom: KINGDOM=0 (First Game, default) or KINGDOM=1 (Deck Top) env var.
 // Policies: bm (Big Money + Smithy), random
 #include <stdlib.h>
 #include <time.h>
@@ -21,9 +22,11 @@ static int act(const Game* g, Policy p, uint64_t* rng) {
 }
 
 // Plays one game to completion. Returns # of decisions made.
+static int kingdom = K_FIRST_GAME;
+
 static long play(Game* g, const Policy pol[2], uint64_t seed) {
     uint64_t rng = rng_seed(seed ^ 0xD0D0D0D0ULL);
-    game_init(g, KINGDOM_FIRST_GAME, seed);
+    game_init(g, KINGDOMS[kingdom].cards, seed);
     long n = 0;
     while (!g->game_over) {
         int a = act(g, pol[g->dec_player], &rng);
@@ -48,6 +51,7 @@ int main(int argc, char** argv) {
         fprintf(stderr, "usage: sim log <seed> [p0] [p1] | sim match <games> [p0] [p1]\n");
         return 1;
     }
+    if (getenv("KINGDOM")) kingdom = atoi(getenv("KINGDOM"));
     const char* pn[2] = {argc > 3 ? argv[3] : "bm", argc > 4 ? argv[4] : "bm"};
     Policy pol[2] = {parse_policy(pn[0]), parse_policy(pn[1])};
     static Game g;  // ~1.3 KB; static just to keep it off the stack
@@ -79,7 +83,7 @@ int main(int argc, char** argv) {
             else { wins[g.winner]++; first_wins += g.winner == g.first; }
         }
         double dt = now() - t0;
-        printf("%ld games  %s vs %s\n", games, pn[0], pn[1]);
+        printf("%ld games  %s vs %s  (%s)\n", games, pn[0], pn[1], KINGDOMS[kingdom].name);
         printf("  P0 wins %.1f%%  P1 wins %.1f%%  ties %.1f%%  first-player wins %.1f%%  turn-capped %ld\n",
                100.0 * wins[0] / games, 100.0 * wins[1] / games, 100.0 * ties / games,
                100.0 * first_wins / games, truncated);

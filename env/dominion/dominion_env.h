@@ -11,8 +11,13 @@
 //    (2 slots; slot 1 is a dummy) so we can track strength against BM.
 // Who goes first is random per game (decided by the engine).
 //
+// Card-indexed layout: observations and actions are laid out over ALL base-set
+// cards (CardId), not over this game's supply piles. Village is always the same
+// input/output in every kingdom, so what the network learns about a card
+// carries across kingdoms. Cards not in the current kingdom are zeros/masked.
+//
 // Observation = only what a human player could know (see docs/rules.md),
-// followed by the legal-action mask (last NUM_ACTIONS floats), which the
+// followed by the legal-action mask (last DOM_NUM_ACTIONS floats), which the
 // policy uses to zero out illegal actions.
 #pragma once
 #include <math.h>
@@ -21,26 +26,40 @@
 #include "bots.h"
 
 enum Opponent { OPP_BM_SMITHY = 0, OPP_RANDOM = 1, OPP_SELFPLAY = 2 };
+enum { KINGDOM_RANDOM = -1 };  // pick a kingdom uniformly per game
 
-// Observation layout (all floats)
+// RL action space: 0..NUM_CARDS-1 = "this card", DOM_PASS = pass/done.
+#define DOM_PASS NUM_CARDS
+#define DOM_NUM_ACTIONS (NUM_CARDS + 1)
+
+// Observation layout (all floats). Fixed for the whole base set: adding a card
+// to the engine never changes it. Append-only.
+#define OBS_RESERVED_SCALARS 8
 enum {
-    OBS_DECISION = 0,                              // one-hot, NUM_DECISIONS-1 (all 0 = waiting)
-    OBS_CTX = OBS_DECISION + NUM_DECISIONS - 1,    // gain cost cap / Cellar count
+    OBS_DECISION = 0,                              // one-hot, MAX_DECISIONS-1 (all 0 = waiting)
+    OBS_CTX = OBS_DECISION + MAX_DECISIONS - 1,    // gain cost cap / Cellar count
     OBS_ACTIONS, OBS_BUYS, OBS_COINS,
     OBS_MY_VP, OBS_OPP_VP, OBS_VP_DIFF,
     OBS_MY_TURNS, OBS_OPP_TURNS, OBS_WENT_FIRST, OBS_IS_MY_TURN,
     OBS_MY_DECK_SIZE, OBS_MY_DRAW_SIZE, OBS_MY_DISCARD_SIZE, OBS_OPP_HAND_SIZE,
     OBS_EMPTY_PILES,
-    OBS_HAND,                                      // per-pile blocks of NUM_PILES
-    OBS_PLAY = OBS_HAND + NUM_PILES,
-    OBS_DRAW = OBS_PLAY + NUM_PILES,               // my draw pile composition
-    OBS_DISCARD = OBS_DRAW + NUM_PILES,
-    OBS_OWNED = OBS_DISCARD + NUM_PILES,
-    OBS_OPP_OWNED = OBS_OWNED + NUM_PILES,
-    OBS_SUPPLY = OBS_OPP_OWNED + NUM_PILES,        // fraction of starting pile left
-    OBS_TRASH = OBS_SUPPLY + NUM_PILES,
-    OBS_MASK = OBS_TRASH + NUM_PILES,
-    DOM_OBS_SIZE = OBS_MASK + NUM_ACTIONS,
+    OBS_OPP_DECK_SIZE, OBS_OPP_DRAW_SIZE, OBS_MY_KNOWN_TOP, OBS_OPP_PUBLIC_TOP,
+    OBS_HAND = OBS_OPP_PUBLIC_TOP + 1 + OBS_RESERVED_SCALARS,  // per-card blocks of NUM_CARDS
+    OBS_PLAY = OBS_HAND + NUM_CARDS,
+    OBS_DRAW = OBS_PLAY + NUM_CARDS,               // my draw pile composition
+    OBS_DISCARD = OBS_DRAW + NUM_CARDS,
+    OBS_OWNED = OBS_DISCARD + NUM_CARDS,
+    OBS_OPP_OWNED = OBS_OWNED + NUM_CARDS,
+    OBS_SUPPLY = OBS_OPP_OWNED + NUM_CARDS,        // fraction of starting pile left
+    OBS_TRASH = OBS_SUPPLY + NUM_CARDS,
+    OBS_IN_KINGDOM = OBS_TRASH + NUM_CARDS,        // 1 = this card is in the game
+    OBS_ASIDE = OBS_IN_KINGDOM + NUM_CARDS,        // cards being looked at (Sentry)
+    OBS_MY_TOP1 = OBS_ASIDE + NUM_CARDS,           // known top card of my deck (one-hot)
+    OBS_MY_TOP2 = OBS_MY_TOP1 + NUM_CARDS,         // known 2nd card
+    OBS_OPP_TOP1 = OBS_MY_TOP2 + NUM_CARDS,        // opponent's top card, if public
+    OBS_OPP_PLAY = OBS_OPP_TOP1 + NUM_CARDS,       // opponent's cards in play
+    OBS_MASK = OBS_OPP_PLAY + NUM_CARDS,
+    DOM_OBS_SIZE = OBS_MASK + DOM_NUM_ACTIONS,
 };
 
 // Every field is averaged over finished games by PufferLib. Stats are from
@@ -60,7 +79,8 @@ typedef struct {
     float max_coins_turn;
     float illegal;            // should stay 0 with masking
     float shaped;             // shaping reward per game
-    float owned[NUM_PILES];   // final deck composition
+    float silver, gold;       // final deck composition: Silver, Gold, and
+    float kingdom[10];        // ... each kingdom pile in the kingdom's order
     float n;                  // required last
 } Log;
 
@@ -77,6 +97,7 @@ typedef struct {
     Game game;
     uint64_t seed_state;
     uint64_t bot_rng;
+    int kingdom_cfg;          // kingdom index, or KINGDOM_RANDOM
     int selfplay;             // 1 = both seats are agents
     int base_opp;             // scripted mode: OPP_BM_SMITHY or OPP_RANDOM
     int game_opp;             // scripted opponent for the current game
@@ -110,6 +131,11 @@ static inline float decay(float coef, float steps, float anneal) {
     return frac > 0 ? coef * frac : 0;
 }
 
+static inline float pile_start(const Game* g, int pile) {
+    static const float base[NUM_BASE_PILES] = {46, 40, 30, 8, 8, 8, 10};
+    return pile < NUM_BASE_PILES ? base[pile] : ((g->types[pile] & T_VICTORY) ? 8 : 10);
+}
+
 // Observation for `seat`, written to agent slot `seat`.
 static void write_obs(Dominion* env, int seat) {
     const Game* g = &env->game;
@@ -140,27 +166,51 @@ static void write_obs(Dominion* env, int seat) {
     o[OBS_MY_DISCARD_SIZE] = P->discard_n / 20.0f;
     o[OBS_OPP_HAND_SIZE] = Q->hand_n / 5.0f;
     o[OBS_EMPTY_PILES] = empty_piles(g) / 3.0f;
+    o[OBS_OPP_DECK_SIZE] = Q->owned_n / 40.0f;
+    o[OBS_OPP_DRAW_SIZE] = Q->deck_n / 20.0f;
+    o[OBS_MY_KNOWN_TOP] = P->known_top / 2.0f;
+    o[OBS_OPP_PUBLIC_TOP] = Q->public_top / 2.0f;
 
-    static const float pile_start[NUM_PILES] = {46, 40, 30, 8, 8, 8, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10};
     for (int i = 0; i < NUM_PILES; i++) {
-        o[OBS_HAND + i] = P->hand[i] / 5.0f;
-        o[OBS_PLAY + i] = P->play[i] / 5.0f;
-        o[OBS_DRAW + i] = P->deck_counts[i] / 10.0f;
-        o[OBS_DISCARD + i] = P->discard[i] / 10.0f;
-        o[OBS_OWNED + i] = P->owned[i] / 10.0f;
-        o[OBS_OPP_OWNED + i] = Q->owned[i] / 10.0f;
-        o[OBS_SUPPLY + i] = g->supply[i] / pile_start[i];
-        o[OBS_TRASH + i] = g->trash[i] / 5.0f;
+        const int c = g->pile_card[i];
+        o[OBS_HAND + c] = P->hand[i] / 5.0f;
+        o[OBS_PLAY + c] = P->play[i] / 5.0f;
+        o[OBS_DRAW + c] = P->deck_counts[i] / 10.0f;
+        o[OBS_DISCARD + c] = P->discard[i] / 10.0f;
+        o[OBS_OWNED + c] = P->owned[i] / 10.0f;
+        o[OBS_OPP_OWNED + c] = Q->owned[i] / 10.0f;
+        o[OBS_SUPPLY + c] = g->supply[i] / pile_start(g, i);
+        o[OBS_TRASH + c] = g->trash[i] / 5.0f;
+        o[OBS_IN_KINGDOM + c] = 1.0f;
+        o[OBS_OPP_PLAY + c] = Q->play[i] / 5.0f;
     }
+    if (g->cur == me)
+        for (int k = 0; k < g->aside_n; k++) o[OBS_ASIDE + g->pile_card[g->aside[k]]] += 1.0f;
+    if (P->known_top >= 1) o[OBS_MY_TOP1 + g->pile_card[P->deck[P->deck_n - 1]]] = 1.0f;
+    if (P->known_top >= 2) o[OBS_MY_TOP2 + g->pile_card[P->deck[P->deck_n - 2]]] = 1.0f;
+    if (Q->public_top >= 1) o[OBS_OPP_TOP1 + g->pile_card[Q->deck[Q->deck_n - 1]]] = 1.0f;
 
-    uint8_t mask[NUM_ACTIONS];
-    if (deciding) game_legal(g, mask);
-    else { memset(mask, 0, NUM_ACTIONS); mask[ACT_PASS] = 1; }  // waiting: only PASS
-    unsigned char* am = env->action_mask ? env->action_mask + seat * NUM_ACTIONS : NULL;
-    for (int a = 0; a < NUM_ACTIONS; a++) {
+    uint8_t pmask[NUM_ACTIONS], mask[DOM_NUM_ACTIONS];
+    memset(mask, 0, DOM_NUM_ACTIONS);
+    if (deciding) {
+        game_legal(g, pmask);
+        for (int i = 0; i < NUM_PILES; i++) if (pmask[i]) mask[g->pile_card[i]] = 1;
+        mask[DOM_PASS] = pmask[ACT_PASS];
+    } else {
+        mask[DOM_PASS] = 1;  // waiting: only PASS
+    }
+    unsigned char* am = env->action_mask ? env->action_mask + seat * DOM_NUM_ACTIONS : NULL;
+    for (int a = 0; a < DOM_NUM_ACTIONS; a++) {
         o[OBS_MASK + a] = mask[a];
         if (am) am[a] = mask[a];
     }
+}
+
+// RL action (CardId or DOM_PASS) -> engine action (pile or ACT_PASS); -1 if invalid.
+static inline int to_engine_action(const Game* g, int a) {
+    if (a == DOM_PASS) return ACT_PASS;
+    if (a < 0 || a >= NUM_CARDS) return -1;
+    return g->pile_of[a];
 }
 
 static void write_all_obs(Dominion* env) {
@@ -170,10 +220,10 @@ static void write_all_obs(Dominion* env) {
         else {  // anchor env dummy slot: blank "wait" observation
             float* o = env->observations + DOM_OBS_SIZE;
             memset(o, 0, DOM_OBS_SIZE * sizeof(float));
-            o[OBS_MASK + ACT_PASS] = 1;
+            o[OBS_MASK + DOM_PASS] = 1;
             if (env->action_mask) {
-                memset(env->action_mask + NUM_ACTIONS, 0, NUM_ACTIONS);
-                env->action_mask[NUM_ACTIONS + ACT_PASS] = 1;
+                memset(env->action_mask + DOM_NUM_ACTIONS, 0, DOM_NUM_ACTIONS);
+                env->action_mask[DOM_NUM_ACTIONS + DOM_PASS] = 1;
             }
         }
     }
@@ -195,7 +245,9 @@ static void new_game(Dominion* env) {
         env->game_opp = (env->base_opp == OPP_RANDOM || u < p) ? OPP_RANDOM : OPP_BM_SMITHY;
     }
     env->game.log = NULL;
-    game_init(&env->game, KINGDOM_FIRST_GAME, rng_next(&env->seed_state));
+    int k = env->kingdom_cfg;
+    if (k == KINGDOM_RANDOM) k = (int)rng_below(&env->bot_rng, NUM_KINGDOMS);
+    game_init(&env->game, KINGDOMS[k].cards, rng_next(&env->seed_state));
     env->episode_len = 0;
     env->illegal = 0;
     env->last_turns[0] = env->last_turns[1] = 0;
@@ -228,7 +280,9 @@ static void add_log(Dominion* env, float reward) {
     l->max_coins_turn += P->stats.max_coins_turn;
     l->illegal += env->illegal;
     l->shaped += env->shaped[0];
-    for (int i = 0; i < NUM_PILES; i++) l->owned[i] += P->owned[i];
+    l->silver += P->owned[SILVER];
+    l->gold += P->owned[GOLD];
+    for (int k = 0; k < 10; k++) l->kingdom[k] += P->owned[NUM_BASE_PILES + k];
     l->n += 1;
 }
 
@@ -260,9 +314,9 @@ void c_step(Dominion* env) {
         env->terminals[k] = 0;
     }
     int seat = g->dec_player;  // always an agent seat here
-    int a = (int)env->actions[env->selfplay ? seat : 0];
+    int a = to_engine_action(g, (int)env->actions[env->selfplay ? seat : 0]);
 
-    if (game_step(g, a)) {
+    if (a < 0 || game_step(g, a)) {
         // Illegal (should not happen with masking): take the first legal action.
         env->illegal++;
         uint8_t mask[NUM_ACTIONS];

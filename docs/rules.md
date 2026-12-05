@@ -38,6 +38,29 @@ Clarifications:
 - Remodel: trashing is mandatory if you have cards in hand; the gain is mandatory if any pile qualifies (may cost less, even a Curse).
 - Mine: trashing is optional; the gained Treasure goes to hand and is played this turn.
 
+## Kingdom: "Deck Top"
+
+| Card | Cost | Type | Text |
+|---|---|---|---|
+| Harbinger | $3 | Action | +1 Card, +1 Action. Look through your discard pile. You may put a card from it onto your deck. |
+| Vassal | $3 | Action | +$2. Discard the top card of your deck. If it's an Action card, you may play it. |
+| Village | $3 | Action | +1 Card, +2 Actions. |
+| Bureaucrat | $4 | Action–Attack | Gain a Silver onto your deck. Each other player reveals a Victory card from their hand and puts it onto their deck (or reveals a hand with no Victory cards). |
+| Moneylender | $4 | Action | You may trash a Copper from your hand for +$3. |
+| Council Room | $5 | Action | +4 Cards, +1 Buy. Each other player draws a card. |
+| Festival | $5 | Action | +2 Actions, +1 Buy, +$2. |
+| Laboratory | $5 | Action | +2 Cards, +1 Action. |
+| Sentry | $5 | Action | +1 Card, +1 Action. Look at the top 2 cards of your deck. Trash and/or discard any number of them. Put the rest back on top in any order. |
+| Artisan | $6 | Action | Gain a card to your hand costing up to $5. Put a card from your hand onto your deck. |
+
+Clarifications:
+- Vassal: playing the discarded Action doesn't use an Action. If the deck is empty, shuffle first.
+- Sentry: decisions are made one card at a time — trash any, then discard any, then (if two
+  different cards remain) choose which goes on top. Looking shuffles if needed.
+- Artisan: if nothing costs ≤ $5, still put a card onto your deck.
+- Knowledge: you know any card you put on your deck (Artisan, Harbinger, Sentry). Cards put
+  on a deck by Bureaucrat (the Silver, the victim's Victory card) are public.
+
 ## Opponent: Big Money + Smithy
 
 `$` = coins after playing all Treasures. `P` = Provinces left in the Supply.
@@ -54,10 +77,17 @@ Clarifications:
   8. Silver if $ ≥ 3
   9. nothing
 - **Discarding to Militia:** Curse/Victory → Copper → a 2nd Smithy → Silver → Smithy → Gold.
+- **Bureaucrat (as victim):** puts back Estate, else Duchy, else Province.
+
+**In kingdoms without Smithy** (Deck Top) the same bot uses **Council Room** as its draw card:
+rule 6 becomes "Council Room if $ ≥ 5 and (0 owned, or 1 owned and ≥ 16 cards)". With
+Council Room's +Buy it applies the rules again with the leftover $.
 
 ## Decisions (RL action space)
 
-Every choice is one step. Action `0..16` = a card/pile (in-game card ids are Supply pile indices), `17` = pass/done.
+Every choice is one step. Actions are laid out over **every 2nd-edition base card**
+(`0..32` = that card, `33` = pass/done), the same in every kingdom; cards not in the game
+are masked. The engine internally uses Supply pile numbers.
 
 | Decision | Who | Legal actions |
 |---|---|---|
@@ -70,3 +100,11 @@ Every choice is one step. Action `0..16` = a card/pile (in-game card ids are Sup
 | remodel_trash | current | any card in hand |
 | remodel_gain | current | pile costing ≤ trashed + 2 |
 | workshop | current | pile costing ≤ 4 |
+| artisan_gain | current | pile costing ≤ 5 (to hand) |
+| artisan_topdeck | current | card in hand (onto deck) |
+| bureaucrat | victim | Victory card in hand (onto deck) |
+| harbinger | current | card in discard (onto deck), or pass |
+| moneylender | current | Copper, or pass |
+| sentry_trash / sentry_discard | current | a looked-at card, or pass |
+| sentry_order | current | which looked-at card goes on top |
+| vassal | current | play the discarded Action, or pass |

@@ -21,24 +21,26 @@ ap = argparse.ArgumentParser()
 ap.add_argument("model")
 ap.add_argument("--games", type=int, default=1000)
 ap.add_argument("--vs", default=None)
+ap.add_argument("--kingdom", type=int, default=0)
 a = ap.parse_args()
 
 cmd = [sys.executable, os.path.join(ROOT, "scripts/watch.py"), a.model, "--games", str(a.games),
-       "--logs", str(a.games)]
+       "--logs", str(a.games), "--kingdom", str(a.kingdom)]
 if a.vs:
     cmd += ["--vs", a.vs]
 print(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
 
 name = os.path.basename(a.model).replace(".pt", "")
-stem = name + (f"_vs_{os.path.basename(a.vs).replace('.pt', '')}" if a.vs else "")
+stem = name + (f"_vs_{os.path.basename(a.vs).replace('.pt', '')}" if a.vs else "") + \
+    ("" if a.kingdom == 0 else f"_k{a.kingdom}")
 log = open(os.path.join(os.path.dirname(a.model), f"{stem}_games.txt")).read()
 if a.vs and name == os.path.basename(a.vs).replace(".pt", ""):
     name += "(A)"
 
 header = re.compile(r"^--- (\S+) turn (\d+)\s+\[VP (-?\d+)-(-?\d+), Provinces left (\d+)\] ---")
 treasure = re.compile(r"^  (\S+) plays treasures -> \$(\d+)")
-buy = re.compile(r"^  (\S+) buys (\S+)")
-play = re.compile(r"^  (\S+) plays (\S+?)(,|$)")
+buy = re.compile(r"^  (\S+) buys (.+)$")
+play = re.compile(r"^  (\S+) plays ([^,]+?)( \(Vassal\))?(,|$)")
 
 BUCKETS = [(7, 8, "8-7"), (5, 6, "6-5"), (3, 4, "4-3"), (1, 2, "2-1")]
 openings = collections.Counter()

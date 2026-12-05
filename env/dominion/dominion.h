@@ -2,9 +2,10 @@
 //
 // Design:
 //  - Zero allocation. A Game is a fixed-size struct; reset is game_init().
-//  - Cards are identified in-game by their SUPPLY PILE index (0..NUM_PILES-1).
-//    pile_card[] maps a pile to its global CardId (for rules/names), so other
-//    kingdoms only need new CardIds + card functions.
+//  - Every 2nd-edition base-set card has a global CardId (CARDS[]). Inside a
+//    game, cards are identified by their SUPPLY PILE index (0..NUM_PILES-1):
+//    piles 0..6 are always Copper..Curse (pile == CardId), piles 7..16 are the
+//    kingdom. pile_card[] / pile_of[] translate. The RL env exposes CardIds.
 //  - Order only matters for the draw pile, so hand/play/discard are counts.
 //  - The game is a decision state machine. g->dec says what kind of choice is
 //    pending and g->dec_player says who makes it. Every choice (agent OR bot)
@@ -15,14 +16,20 @@
 #pragma once
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // ---------------------------------------------------------------------------
 // Cards
 // ---------------------------------------------------------------------------
+// 2nd edition base set: 7 basic cards + 26 kingdom cards (alphabetical).
+// The order is part of the RL network layout — append only, never reorder.
 enum CardId {
     COPPER, SILVER, GOLD, ESTATE, DUCHY, PROVINCE, CURSE,
-    CELLAR, MARKET, MERCHANT, MILITIA, MINE, MOAT, REMODEL, SMITHY, VILLAGE, WORKSHOP,
+    ARTISAN, BANDIT, BUREAUCRAT, CELLAR, CHAPEL, COUNCIL_ROOM, FESTIVAL, GARDENS,
+    HARBINGER, LABORATORY, LIBRARY, MARKET, MERCHANT, MILITIA, MINE, MOAT,
+    MONEYLENDER, POACHER, REMODEL, SENTRY, SMITHY, THRONE_ROOM, VASSAL, VILLAGE,
+    WITCH, WORKSHOP,
     NUM_CARDS
 };
 
@@ -34,32 +41,57 @@ typedef struct {
     uint8_t types;
     int8_t coins;  // treasure value
     int8_t vp;
+    uint8_t impl;  // rules implemented in this engine
 } CardDef;
 
+#define A T_ACTION
 static const CardDef CARDS[NUM_CARDS] = {
-    [COPPER]   = {"Copper",   0, T_TREASURE, 1, 0},
-    [SILVER]   = {"Silver",   3, T_TREASURE, 2, 0},
-    [GOLD]     = {"Gold",     6, T_TREASURE, 3, 0},
-    [ESTATE]   = {"Estate",   2, T_VICTORY,  0, 1},
-    [DUCHY]    = {"Duchy",    5, T_VICTORY,  0, 3},
-    [PROVINCE] = {"Province", 8, T_VICTORY,  0, 6},
-    [CURSE]    = {"Curse",    0, T_CURSE,    0, -1},
-    [CELLAR]   = {"Cellar",   2, T_ACTION, 0, 0},
-    [MARKET]   = {"Market",   5, T_ACTION, 0, 0},
-    [MERCHANT] = {"Merchant", 3, T_ACTION, 0, 0},
-    [MILITIA]  = {"Militia",  4, T_ACTION | T_ATTACK, 0, 0},
-    [MINE]     = {"Mine",     5, T_ACTION, 0, 0},
-    [MOAT]     = {"Moat",     2, T_ACTION | T_REACTION, 0, 0},
-    [REMODEL]  = {"Remodel",  4, T_ACTION, 0, 0},
-    [SMITHY]   = {"Smithy",   4, T_ACTION, 0, 0},
-    [VILLAGE]  = {"Village",  3, T_ACTION, 0, 0},
-    [WORKSHOP] = {"Workshop", 3, T_ACTION, 0, 0},
+    [COPPER]       = {"Copper",       0, T_TREASURE, 1, 0, 1},
+    [SILVER]       = {"Silver",       3, T_TREASURE, 2, 0, 1},
+    [GOLD]         = {"Gold",         6, T_TREASURE, 3, 0, 1},
+    [ESTATE]       = {"Estate",       2, T_VICTORY,  0, 1, 1},
+    [DUCHY]        = {"Duchy",        5, T_VICTORY,  0, 3, 1},
+    [PROVINCE]     = {"Province",     8, T_VICTORY,  0, 6, 1},
+    [CURSE]        = {"Curse",        0, T_CURSE,    0, -1, 1},
+    [ARTISAN]      = {"Artisan",      6, A, 0, 0, 1},
+    [BANDIT]       = {"Bandit",       5, A | T_ATTACK, 0, 0, 0},
+    [BUREAUCRAT]   = {"Bureaucrat",   4, A | T_ATTACK, 0, 0, 1},
+    [CELLAR]       = {"Cellar",       2, A, 0, 0, 1},
+    [CHAPEL]       = {"Chapel",       2, A, 0, 0, 0},
+    [COUNCIL_ROOM] = {"Council Room", 5, A, 0, 0, 1},
+    [FESTIVAL]     = {"Festival",     5, A, 0, 0, 1},
+    [GARDENS]      = {"Gardens",      4, T_VICTORY, 0, 0, 0},
+    [HARBINGER]    = {"Harbinger",    3, A, 0, 0, 1},
+    [LABORATORY]   = {"Laboratory",   5, A, 0, 0, 1},
+    [LIBRARY]      = {"Library",      5, A, 0, 0, 0},
+    [MARKET]       = {"Market",       5, A, 0, 0, 1},
+    [MERCHANT]     = {"Merchant",     3, A, 0, 0, 1},
+    [MILITIA]      = {"Militia",      4, A | T_ATTACK, 0, 0, 1},
+    [MINE]         = {"Mine",         5, A, 0, 0, 1},
+    [MOAT]         = {"Moat",         2, A | T_REACTION, 0, 0, 1},
+    [MONEYLENDER]  = {"Moneylender",  4, A, 0, 0, 1},
+    [POACHER]      = {"Poacher",      4, A, 0, 0, 0},
+    [REMODEL]      = {"Remodel",      4, A, 0, 0, 1},
+    [SENTRY]       = {"Sentry",       5, A, 0, 0, 1},
+    [SMITHY]       = {"Smithy",       4, A, 0, 0, 1},
+    [THRONE_ROOM]  = {"Throne Room",  4, A, 0, 0, 0},
+    [VASSAL]       = {"Vassal",       3, A, 0, 0, 1},
+    [VILLAGE]      = {"Village",      3, A, 0, 0, 1},
+    [WITCH]        = {"Witch",        5, A | T_ATTACK, 0, 0, 0},
+    [WORKSHOP]     = {"Workshop",     3, A, 0, 0, 1},
 };
+#undef A
 
-// 2nd edition "First Game" kingdom.
-static const uint8_t KINGDOM_FIRST_GAME[10] = {
-    CELLAR, MARKET, MERCHANT, MILITIA, MINE, MOAT, REMODEL, SMITHY, VILLAGE, WORKSHOP,
+// Recommended kingdoms (2nd edition). Pile order within a kingdom is fixed.
+typedef struct { const char* name; uint8_t cards[10]; } KingdomDef;
+enum { K_FIRST_GAME, K_DECK_TOP, NUM_KINGDOMS };
+static const KingdomDef KINGDOMS[NUM_KINGDOMS] = {
+    [K_FIRST_GAME] = {"First Game", {CELLAR, MARKET, MERCHANT, MILITIA, MINE, MOAT, REMODEL, SMITHY, VILLAGE, WORKSHOP}},
+    [K_DECK_TOP]   = {"Deck Top", {ARTISAN, BUREAUCRAT, COUNCIL_ROOM, FESTIVAL, HARBINGER, LABORATORY,
+                                   MONEYLENDER, SENTRY, VASSAL, VILLAGE}},
 };
+#define KINGDOM_FIRST_GAME (KINGDOMS[K_FIRST_GAME].cards)
+#define KINGDOM_DECK_TOP (KINGDOMS[K_DECK_TOP].cards)
 
 // ---------------------------------------------------------------------------
 // State
@@ -83,12 +115,24 @@ enum Decision {
     DEC_REMODEL_TRASH, // trash a card from hand (mandatory)
     DEC_REMODEL_GAIN,  // gain a card costing <= ctx
     DEC_WORKSHOP,      // gain a card costing <= 4
+    DEC_ARTISAN_GAIN,  // gain a card costing <= 5 to hand
+    DEC_ARTISAN_TOPDECK, // put a card from hand onto your deck (mandatory)
+    DEC_BUREAUCRAT,    // (victim) put a Victory card from hand onto your deck
+    DEC_HARBINGER,     // put a card from your discard onto your deck, or PASS
+    DEC_MONEYLENDER,   // trash a Copper for +$3, or PASS
+    DEC_SENTRY_TRASH,  // trash a looked-at card, or PASS (-> discard step)
+    DEC_SENTRY_DISCARD,// discard a looked-at card, or PASS (-> put back)
+    DEC_SENTRY_ORDER,  // choose which looked-at card goes on top
+    DEC_VASSAL,        // play the discarded Action card, or PASS
     NUM_DECISIONS
 };
+#define MAX_DECISIONS 32  // reserved size of the decision one-hot in the RL observation
 
 static const char* DECISION_NAMES[NUM_DECISIONS] = {
     "none", "action", "buy", "cellar", "militia",
     "mine_trash", "mine_gain", "remodel_trash", "remodel_gain", "workshop",
+    "artisan_gain", "artisan_topdeck", "bureaucrat", "harbinger", "moneylender",
+    "sentry_trash", "sentry_discard", "sentry_order", "vassal",
 };
 
 typedef struct {
@@ -115,6 +159,8 @@ typedef struct {
     uint8_t owned[NUM_PILES];        // all cards this player owns
     uint16_t owned_n;
     uint16_t turns;                  // completed turns
+    uint16_t known_top;              // top cards of the draw pile this player knows
+    uint16_t public_top;             // top cards the OPPONENT knows (e.g. Bureaucrat)
     PlayerStats stats;
 } Player;
 
@@ -138,6 +184,9 @@ typedef struct {
     uint8_t ctx;          // decision context: max gain cost, or Cellar count
     int16_t actions, buys, coins;
     uint8_t merchants;    // Merchants played this turn
+    uint8_t aside[2];     // Sentry: cards being looked at (aside[0] was on top)
+    uint8_t aside_n;
+    uint8_t vassal_card;  // Vassal: the discarded Action card that may be played
 
     // Result
     uint8_t game_over;
@@ -216,6 +265,7 @@ static void shuffle_discard(Game* g, Player* P) {
     }
     P->deck_n = n;
     P->discard_n = 0;
+    P->known_top = P->public_top = 0;
     for (uint16_t i = n; i > 1; i--) {  // Fisher-Yates
         uint32_t j = rng_below(&g->rng, i);
         uint8_t t = P->deck[i - 1]; P->deck[i - 1] = P->deck[j]; P->deck[j] = t;
@@ -234,12 +284,43 @@ static int draw(Game* g, int pl, int n) {
         }
         uint8_t c = P->deck[--P->deck_n];
         P->deck_counts[c]--;
+        if (P->known_top) P->known_top--;
+        if (P->public_top) P->public_top--;
         P->hand[c]++;
         P->hand_n++;
         if (!(g->log_hide >> pl & 1)) LOG(g, " %s", pile_name(g, c));
     }
     if (g->log_hide >> pl & 1) LOG(g, " (%d card%s)", drawn, drawn == 1 ? "" : "s");
     return drawn;
+}
+
+// Put card c on top of pl's draw pile. The owner always knows it; the
+// opponent knows it only if `public` (otherwise their knowledge is covered up).
+static inline void push_top(Player* P, int c, int public) {
+    P->deck[P->deck_n++] = (uint8_t)c;
+    P->deck_counts[c]++;
+    P->known_top++;
+    P->public_top = public ? P->public_top + 1 : 0;
+}
+
+// Take the top card of pl's draw pile (shuffling if needed). -1 if none.
+static int take_top(Game* g, int pl) {
+    Player* P = &g->p[pl];
+    if (P->deck_n == 0) {
+        if (P->discard_n == 0) return -1;
+        shuffle_discard(g, P);
+        LOG(g, " [shuffle]");
+    }
+    uint8_t c = P->deck[--P->deck_n];
+    P->deck_counts[c]--;
+    if (P->known_top) P->known_top--;
+    if (P->public_top) P->public_top--;
+    return c;
+}
+
+static inline void hand_to_top(Player* P, int c, int public) {
+    P->hand[c]--; P->hand_n--;
+    push_top(P, c, public);
 }
 
 static inline void hand_to_discard(Player* P, int c) {
@@ -253,13 +334,29 @@ static inline void trash_from_hand(Game* g, Player* P, int c) {
     g->trash[c]++;
 }
 
-// Gain from supply. to_hand: 1 = hand (Mine), 0 = discard.
-static inline void gain(Game* g, int pl, int c, int to_hand) {
+enum { TO_DISCARD, TO_HAND, TO_DECK };
+// Gain from supply to discard / hand / top of deck (publicly).
+static inline void gain(Game* g, int pl, int c, int where) {
     Player* P = &g->p[pl];
     g->supply[c]--;
     P->owned[c]++; P->owned_n++;
-    if (to_hand) { P->hand[c]++; P->hand_n++; }
+    if (where == TO_HAND) { P->hand[c]++; P->hand_n++; }
+    else if (where == TO_DECK) push_top(P, c, 1);
     else { P->discard[c]++; P->discard_n++; }
+}
+
+static inline int attack_blocked(Game* g, int v) {
+    int moat = g->pile_of[MOAT];
+    if (moat >= 0 && g->p[v].hand[moat]) {
+        LOG(g, "  %s reveals Moat\n", g->names[v]);
+        return 1;
+    }
+    return 0;
+}
+
+static inline int hand_has(const Game* g, const Player* P, int type) {
+    for (int i = 0; i < NUM_PILES; i++) if (P->hand[i] && (g->types[i] & type)) return 1;
+    return 0;
 }
 
 static int any_gainable(const Game* g, int max_cost, int treasure_only) {
@@ -367,6 +464,154 @@ static void start_turn(Game* g) {
     goto_action_phase(g);
 }
 
+static inline void set_dec(Game* g, int dec, int player) {
+    g->dec = (uint8_t)dec;
+    g->dec_player = (uint8_t)player;
+}
+
+static void sentry_put_back(Game* g);
+static void artisan_topdeck(Game* g);
+
+// Resolve the effect of Action card c (already moved into play).
+static void resolve_card(Game* g, int c) {
+    Player* P = &g->p[g->cur];
+    const int me = g->cur, opp = g->cur ^ 1;
+    int drawn = 0;
+    switch (g->pile_card[c]) {
+    case CELLAR:
+        g->actions += 1;
+        LOG(g, "\n");
+        g->ctx = 0;
+        if (P->hand_n > 0) { set_dec(g, DEC_CELLAR, me); return; }
+        break;
+    case MARKET:
+        LOG(g, ", draws:"); drawn = draw(g, me, 1); LOG(g, "\n");
+        g->actions += 1; g->buys += 1; g->coins += 1;
+        break;
+    case MERCHANT:
+        LOG(g, ", draws:"); drawn = draw(g, me, 1); LOG(g, "\n");
+        g->actions += 1; g->merchants++;
+        break;
+    case MILITIA:
+        g->coins += 2;
+        LOG(g, "\n");
+        if (!attack_blocked(g, opp) && g->p[opp].hand_n > 3) { set_dec(g, DEC_MILITIA, opp); return; }
+        break;
+    case MINE:
+        LOG(g, "\n");
+        if (hand_has(g, P, T_TREASURE)) { set_dec(g, DEC_MINE_TRASH, me); return; }
+        break;
+    case MOAT:
+        LOG(g, ", draws:"); drawn = draw(g, me, 2); LOG(g, "\n");
+        break;
+    case REMODEL:
+        LOG(g, "\n");
+        if (P->hand_n > 0) { set_dec(g, DEC_REMODEL_TRASH, me); return; }
+        break;
+    case SMITHY:
+        LOG(g, ", draws:"); drawn = draw(g, me, 3); LOG(g, "\n");
+        break;
+    case VILLAGE:
+        LOG(g, ", draws:"); drawn = draw(g, me, 1); LOG(g, "\n");
+        g->actions += 2;
+        break;
+    case WORKSHOP:
+        LOG(g, "\n");
+        g->ctx = 4;
+        if (any_gainable(g, 4, 0)) { set_dec(g, DEC_WORKSHOP, me); return; }
+        break;
+
+    // --- Deck Top ---
+    case ARTISAN:
+        LOG(g, "\n");
+        g->ctx = 5;
+        if (any_gainable(g, 5, 0)) { set_dec(g, DEC_ARTISAN_GAIN, me); return; }
+        artisan_topdeck(g);
+        return;
+    case BUREAUCRAT: {
+        LOG(g, "\n");
+        int silver = g->pile_of[SILVER];
+        if (g->supply[silver]) {
+            gain(g, me, silver, TO_DECK);
+            LOG(g, "  %s gains Silver onto their deck\n", g->names[me]);
+        }
+        if (!attack_blocked(g, opp)) {
+            if (hand_has(g, &g->p[opp], T_VICTORY)) { set_dec(g, DEC_BUREAUCRAT, opp); return; }
+            LOG(g, "  %s reveals a hand with no Victory cards\n", g->names[opp]);
+        }
+        break;
+    }
+    case COUNCIL_ROOM:
+        LOG(g, ", draws:"); drawn = draw(g, me, 4); LOG(g, "\n");
+        g->buys += 1;
+        LOG(g, "  %s draws:", g->names[opp]); draw(g, opp, 1); LOG(g, "\n");
+        break;
+    case FESTIVAL:
+        LOG(g, "\n");
+        g->actions += 2; g->buys += 1; g->coins += 2;
+        break;
+    case HARBINGER:
+        LOG(g, ", draws:"); drawn = draw(g, me, 1); LOG(g, "\n");
+        g->actions += 1;
+        if (P->discard_n > 0) {
+            P->stats.cards_drawn_actions += drawn;
+            P->stats.turn_drawn += drawn;
+            set_dec(g, DEC_HARBINGER, me);
+            return;
+        }
+        break;
+    case LABORATORY:
+        LOG(g, ", draws:"); drawn = draw(g, me, 2); LOG(g, "\n");
+        g->actions += 1;
+        break;
+    case MONEYLENDER:
+        LOG(g, "\n");
+        if (P->hand[COPPER]) { set_dec(g, DEC_MONEYLENDER, me); return; }
+        break;
+    case SENTRY: {
+        LOG(g, ", draws:"); drawn = draw(g, me, 1); LOG(g, "\n");
+        g->actions += 1;
+        P->stats.cards_drawn_actions += drawn;
+        P->stats.turn_drawn += drawn;
+        g->aside_n = 0;
+        for (int k = 0; k < 2; k++) {
+            int t = take_top(g, me);
+            if (t < 0) break;
+            g->aside[g->aside_n++] = (uint8_t)t;
+        }
+        if (g->log) {
+            fprintf(g->log, "  %s looks at", g->names[me]);
+            if (g->log_hide >> me & 1) fprintf(g->log, " %d card(s)", g->aside_n);
+            else for (int k = 0; k < g->aside_n; k++) fprintf(g->log, " %s", pile_name(g, g->aside[k]));
+            fprintf(g->log, "\n");
+        }
+        if (g->aside_n) { set_dec(g, DEC_SENTRY_TRASH, me); return; }
+        goto_action_phase(g);
+        return;
+    }
+    case VASSAL: {
+        g->coins += 2;
+        LOG(g, ", discards top card:");
+        int t = take_top(g, me);
+        if (t < 0) { LOG(g, " (none)\n"); break; }
+        P->discard[t]++; P->discard_n++;
+        LOG(g, " %s\n", pile_name(g, t));
+        if (is_action(g, t)) {
+            g->vassal_card = (uint8_t)t;
+            set_dec(g, DEC_VASSAL, me);
+            return;
+        }
+        break;
+    }
+    default:
+        LOG(g, " (no effect)\n");
+        break;
+    }
+    P->stats.cards_drawn_actions += drawn;
+    P->stats.turn_drawn += drawn;
+    goto_action_phase(g);
+}
+
 static void play_action(Game* g, int c) {
     Player* P = &g->p[g->cur];
     P->hand[c]--; P->hand_n--;
@@ -375,68 +620,38 @@ static void play_action(Game* g, int c) {
     P->stats.actions_played++;
     P->stats.turn_actions++;
     LOG(g, "  %s plays %s", g->names[g->cur], pile_name(g, c));
+    resolve_card(g, c);
+}
 
-    int drawn = 0;
-    switch (g->pile_card[c]) {
-    case CELLAR:
-        g->actions += 1;
-        LOG(g, "\n");
-        g->ctx = 0;
-        if (P->hand_n > 0) { g->dec = DEC_CELLAR; g->dec_player = g->cur; return; }
-        break;
-    case MARKET:
-        LOG(g, ", draws:"); drawn = draw(g, g->cur, 1); LOG(g, "\n");
-        g->actions += 1; g->buys += 1; g->coins += 1;
-        break;
-    case MERCHANT:
-        LOG(g, ", draws:"); drawn = draw(g, g->cur, 1); LOG(g, "\n");
-        g->actions += 1; g->merchants++;
-        break;
-    case MILITIA: {
-        g->coins += 2;
-        LOG(g, "\n");
-        int v = g->cur ^ 1;
-        Player* V = &g->p[v];
-        int moat = g->pile_of[MOAT];
-        if (moat >= 0 && V->hand[moat]) {
-            LOG(g, "  %s reveals Moat\n", g->names[v]);
-        } else if (V->hand_n > 3) {
-            g->dec = DEC_MILITIA; g->dec_player = (uint8_t)v;
-            return;
-        }
-        break;
-    }
-    case MINE:
-        LOG(g, "\n");
-        for (int i = 0; i < NUM_PILES; i++) {
-            if (P->hand[i] && is_treasure(g, i)) { g->dec = DEC_MINE_TRASH; g->dec_player = g->cur; return; }
-        }
-        break;
-    case MOAT:
-        LOG(g, ", draws:"); drawn = draw(g, g->cur, 2); LOG(g, "\n");
-        break;
-    case REMODEL:
-        LOG(g, "\n");
-        if (P->hand_n > 0) { g->dec = DEC_REMODEL_TRASH; g->dec_player = g->cur; return; }
-        break;
-    case SMITHY:
-        LOG(g, ", draws:"); drawn = draw(g, g->cur, 3); LOG(g, "\n");
-        break;
-    case VILLAGE:
-        LOG(g, ", draws:"); drawn = draw(g, g->cur, 1); LOG(g, "\n");
-        g->actions += 2;
-        break;
-    case WORKSHOP:
-        LOG(g, "\n");
-        g->ctx = 4;
-        if (any_gainable(g, 4, 0)) { g->dec = DEC_WORKSHOP; g->dec_player = g->cur; return; }
-        break;
-    default:
-        LOG(g, " (no effect)\n");
-        break;
-    }
-    P->stats.cards_drawn_actions += drawn;
-    P->stats.turn_drawn += drawn;
+// Vassal: play card c from the discard pile without using an Action.
+static void play_from_discard(Game* g, int c) {
+    Player* P = &g->p[g->cur];
+    P->discard[c]--; P->discard_n--;
+    P->play[c]++;
+    P->stats.actions_played++;
+    P->stats.turn_actions++;
+    LOG(g, "  %s plays %s (Vassal)", g->names[g->cur], pile_name(g, c));
+    resolve_card(g, c);
+}
+
+static void artisan_topdeck(Game* g) {
+    if (g->p[g->cur].hand_n > 0) set_dec(g, DEC_ARTISAN_TOPDECK, g->cur);
+    else goto_action_phase(g);
+}
+
+static void aside_remove(Game* g, int c) {
+    int k = g->aside[0] == c ? 0 : 1;
+    if (k == 0 && g->aside_n == 2) g->aside[0] = g->aside[1];
+    g->aside_n--;
+}
+
+// Sentry: put the remaining looked-at cards back (asking for order if it matters).
+static void sentry_put_back(Game* g) {
+    Player* P = &g->p[g->cur];
+    if (g->aside_n == 2 && g->aside[0] != g->aside[1]) { set_dec(g, DEC_SENTRY_ORDER, g->cur); return; }
+    for (int k = g->aside_n - 1; k >= 0; k--) push_top(P, g->aside[k], 0);
+    if (g->aside_n) LOG(g, "  %s puts %d card(s) back\n", g->names[g->cur], g->aside_n);
+    g->aside_n = 0;
     goto_action_phase(g);
 }
 
@@ -478,8 +693,38 @@ static int game_legal(const Game* g, uint8_t* mask) {
         break;
     case DEC_REMODEL_GAIN:
     case DEC_WORKSHOP:
+    case DEC_ARTISAN_GAIN:
         for (int i = 0; i < NUM_PILES; i++)
             if (g->supply[i] && g->cost[i] <= g->ctx) { mask[i] = 1; n++; }
+        break;
+    case DEC_ARTISAN_TOPDECK:
+        for (int i = 0; i < NUM_PILES; i++) if (P->hand[i]) { mask[i] = 1; n++; }
+        break;
+    case DEC_BUREAUCRAT:
+        for (int i = 0; i < NUM_PILES; i++)
+            if (P->hand[i] && (g->types[i] & T_VICTORY)) { mask[i] = 1; n++; }
+        break;
+    case DEC_HARBINGER:
+        mask[ACT_PASS] = 1; n = 1;
+        for (int i = 0; i < NUM_PILES; i++) if (P->discard[i]) { mask[i] = 1; n++; }
+        break;
+    case DEC_MONEYLENDER:
+        mask[ACT_PASS] = 1; n = 1;
+        if (P->hand[COPPER]) { mask[COPPER] = 1; n++; }
+        break;
+    case DEC_SENTRY_TRASH:
+    case DEC_SENTRY_DISCARD:
+        mask[ACT_PASS] = 1; n = 1;
+        for (int k = 0; k < g->aside_n; k++)
+            if (!mask[g->aside[k]]) { mask[g->aside[k]] = 1; n++; }
+        break;
+    case DEC_SENTRY_ORDER:  // choose the card that ends up on top
+        for (int k = 0; k < g->aside_n; k++)
+            if (!mask[g->aside[k]]) { mask[g->aside[k]] = 1; n++; }
+        break;
+    case DEC_VASSAL:
+        mask[ACT_PASS] = 1; n = 1;
+        if (P->discard[g->vassal_card]) { mask[g->vassal_card] = 1; n++; }
         break;
     default:
         break;
@@ -540,7 +785,7 @@ static void game_apply(Game* g, int a) {
         else goto_action_phase(g);
         break;
     case DEC_MINE_GAIN:
-        gain(g, g->cur, a, 1);
+        gain(g, g->cur, a, TO_HAND);
         LOG(g, "  %s gains %s to hand\n", who, pile_name(g, a));
         goto_action_phase(g);
         break;
@@ -553,9 +798,69 @@ static void game_apply(Game* g, int a) {
         break;
     case DEC_REMODEL_GAIN:
     case DEC_WORKSHOP:
-        gain(g, g->cur, a, 0);
+        gain(g, g->cur, a, TO_DISCARD);
         LOG(g, "  %s gains %s\n", who, pile_name(g, a));
         goto_action_phase(g);
+        break;
+    case DEC_ARTISAN_GAIN:
+        gain(g, g->cur, a, TO_HAND);
+        LOG(g, "  %s gains %s to hand\n", who, pile_name(g, a));
+        artisan_topdeck(g);
+        break;
+    case DEC_ARTISAN_TOPDECK:
+        hand_to_top(P, a, 0);
+        if (g->log_hide >> g->dec_player & 1) LOG(g, "  %s puts a card onto their deck\n", who);
+        else LOG(g, "  %s puts %s onto their deck\n", who, pile_name(g, a));
+        goto_action_phase(g);
+        break;
+    case DEC_BUREAUCRAT:
+        hand_to_top(P, a, 1);  // revealed: public
+        LOG(g, "  %s puts %s onto their deck\n", who, pile_name(g, a));
+        goto_action_phase(g);  // back to attacker
+        break;
+    case DEC_HARBINGER:
+        if (a != ACT_PASS) {
+            P->discard[a]--; P->discard_n--;
+            push_top(P, a, 0);
+            LOG(g, "  %s puts %s from discard onto their deck\n", who, pile_name(g, a));
+        }
+        goto_action_phase(g);
+        break;
+    case DEC_MONEYLENDER:
+        if (a != ACT_PASS) {
+            trash_from_hand(g, P, a);
+            g->coins += 3;
+            LOG(g, "  %s trashes Copper for +$3\n", who);
+        }
+        goto_action_phase(g);
+        break;
+    case DEC_SENTRY_TRASH:
+        if (a == ACT_PASS) { g->dec = DEC_SENTRY_DISCARD; break; }
+        aside_remove(g, a);
+        P->owned[a]--; P->owned_n--;
+        g->trash[a]++;
+        LOG(g, "  %s trashes %s\n", who, pile_name(g, a));
+        if (!g->aside_n) goto_action_phase(g);
+        break;
+    case DEC_SENTRY_DISCARD:
+        if (a == ACT_PASS) { sentry_put_back(g); break; }
+        aside_remove(g, a);
+        P->discard[a]++; P->discard_n++;
+        LOG(g, "  %s discards %s\n", who, pile_name(g, a));
+        if (!g->aside_n) goto_action_phase(g);
+        break;
+    case DEC_SENTRY_ORDER: {
+        int other = g->aside[0] == a ? g->aside[1] : g->aside[0];
+        push_top(P, other, 0);
+        push_top(P, a, 0);
+        g->aside_n = 0;
+        LOG(g, "  %s puts 2 cards back\n", who);
+        goto_action_phase(g);
+        break;
+    }
+    case DEC_VASSAL:
+        if (a == ACT_PASS) goto_action_phase(g);
+        else play_from_discard(g, a);
         break;
     default:
         break;
@@ -608,7 +913,11 @@ static void game_init(Game* g, const uint8_t kingdom[10], uint64_t seed) {
         g->types[i] = d->types;
         g->coin_val[i] = d->coins;
         g->vp_val[i] = d->vp;
-        g->supply[i] = 10;  // kingdom piles (no Victory kingdom cards here)
+        g->supply[i] = (d->types & T_VICTORY) ? 8 : 10;  // 2p: Victory kingdom piles have 8
+        if (!d->impl) {
+            fprintf(stderr, "dominion: card %s is not implemented yet\n", d->name);
+            abort();
+        }
     }
     // 2-player supply sizes
     g->supply[COPPER] = 60 - 7 * 2;

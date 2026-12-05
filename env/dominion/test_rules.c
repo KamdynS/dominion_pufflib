@@ -10,6 +10,12 @@ static int failures = 0, checks = 0;
     fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); } } while (0)
 #define END -1
 
+// Supply pile numbers (= what the engine's actions refer to) in each kingdom.
+enum { P_CELLAR = NUM_BASE_PILES, P_MARKET, P_MERCHANT, P_MILITIA, P_MINE, P_MOAT, P_REMODEL,
+       P_SMITHY, P_VILLAGE, P_WORKSHOP };
+enum { D_ARTISAN = NUM_BASE_PILES, D_BUREAUCRAT, D_COUNCIL_ROOM, D_FESTIVAL, D_HARBINGER,
+       D_LABORATORY, D_MONEYLENDER, D_SENTRY, D_VASSAL, D_VILLAGE };
+
 // Replace player pl's zones. deck[] is in DRAW order (first listed = drawn first).
 static void set_player(Game* g, int pl, const int* hand, const int* deck, const int* discard) {
     Player* P = &g->p[pl];
@@ -34,10 +40,11 @@ static void set_player(Game* g, int pl, const int* hand, const int* deck, const 
 }
 
 // Fresh game, then make it player `cur`'s turn with the given setup.
-static void scenario(Game* g, int cur, const int* hand, const int* deck, const int* opp_hand) {
+static void scenario_k(Game* g, const uint8_t* kingdom, int cur, const int* hand, const int* deck,
+                       const int* opp_hand) {
     g->log = getenv("VERBOSE") ? stdout : NULL;
     g->names[0] = "P0"; g->names[1] = "P1";
-    game_init(g, KINGDOM_FIRST_GAME, 1);
+    game_init(g, kingdom, 1);
     static const int five_coppers[] = {COPPER, COPPER, COPPER, COPPER, COPPER, END};
     set_player(g, cur, hand, deck, NULL);
     set_player(g, cur ^ 1, opp_hand ? opp_hand : five_coppers, NULL, NULL);
@@ -46,6 +53,8 @@ static void scenario(Game* g, int cur, const int* hand, const int* deck, const i
     start_turn(g);
     game_autoresolve(g);
 }
+#define scenario(g, ...) scenario_k(g, KINGDOM_FIRST_GAME, __VA_ARGS__)
+#define scenario_dt(g, ...) scenario_k(g, KINGDOM_DECK_TOP, __VA_ARGS__)
 
 // Cards held this turn: hand + in play (treasures move to play automatically).
 static int held(const Game* g, int pl) {
@@ -64,8 +73,13 @@ static int step(Game* g, int a) {
 static void test_setup(void) {
     Game g = {0};
     game_init(&g, KINGDOM_FIRST_GAME, 42);
-    // In the First Game kingdom, pile index == CardId; the tests rely on that.
-    for (int c = 0; c < NUM_CARDS; c++) CHECK(g.pile_of[c] == c);
+    // Basic cards always sit in piles 0..6; kingdom piles follow the kingdom's order.
+    for (int c = 0; c < NUM_BASE_PILES; c++) CHECK(g.pile_of[c] == c);
+    for (int k = 0; k < 10; k++) CHECK(g.pile_of[KINGDOM_FIRST_GAME[k]] == P_CELLAR + k);
+    Game d = {0};
+    game_init(&d, KINGDOM_DECK_TOP, 42);
+    for (int k = 0; k < 10; k++) CHECK(d.pile_of[KINGDOM_DECK_TOP[k]] == D_ARTISAN + k);
+    CHECK(g.pile_of[LABORATORY] == -1 && d.pile_of[SMITHY] == -1);
     CHECK(g.supply[COPPER] == 46 && g.supply[SILVER] == 40 && g.supply[GOLD] == 30);
     CHECK(g.supply[ESTATE] == 8 && g.supply[DUCHY] == 8 && g.supply[PROVINCE] == 8);
     CHECK(g.supply[CURSE] == 10 && g.supply[g.pile_of[SMITHY]] == 10);
@@ -78,7 +92,7 @@ static void test_setup(void) {
 
 static void test_smithy(void) {
     Game g = {0};
-    int hand[] = {SMITHY, COPPER, COPPER, COPPER, ESTATE, END};
+    int hand[] = {P_SMITHY, COPPER, COPPER, COPPER, ESTATE, END};
     int deck[] = {SILVER, GOLD, COPPER, ESTATE, END};
     scenario(&g, 0, hand, deck, NULL);
     CHECK(g.dec == DEC_ACTION);
@@ -91,7 +105,7 @@ static void test_smithy(void) {
 
 static void test_village_double_smithy(void) {
     Game g = {0};
-    int V = VILLAGE, S = SMITHY;
+    int V = P_VILLAGE, S = P_SMITHY;
     int hand[] = {V, S, S, ESTATE, ESTATE, END};
     int deck[] = {COPPER, COPPER, COPPER, COPPER, COPPER, COPPER, COPPER, COPPER, END};
     scenario(&g, 0, hand, deck, NULL);
@@ -107,8 +121,8 @@ static void test_village_double_smithy(void) {
 
 static void test_market_multi_buy(void) {
     Game g = {0};
-    int M = MARKET;
-    scenario(&g, 0, (int[]){MARKET, MARKET, COPPER, COPPER, COPPER, END},
+    int M = P_MARKET;
+    scenario(&g, 0, (int[]){P_MARKET, P_MARKET, COPPER, COPPER, COPPER, END},
              (int[]){COPPER, COPPER, END}, NULL);
     step(&g, M);
     step(&g, M);
@@ -126,7 +140,7 @@ static void test_market_multi_buy(void) {
 
 static void test_merchant(void) {
     Game g = {0};
-    int Me = MERCHANT;
+    int Me = P_MERCHANT;
     scenario(&g, 0, (int[]){Me, Me, SILVER, SILVER, COPPER, END}, (int[]){COPPER, COPPER, END}, NULL);
     step(&g, Me);
     step(&g, Me);
@@ -140,7 +154,7 @@ static void test_merchant(void) {
 
 static void test_militia(void) {
     Game g = {0};
-    int Mi = MILITIA, Mo = MOAT;
+    int Mi = P_MILITIA, Mo = P_MOAT;
     int attacker[] = {Mi, COPPER, COPPER, COPPER, COPPER, END};
 
     // Victim with 5 cards must discard 2, and chooses which.
@@ -172,7 +186,7 @@ static void test_militia(void) {
 
 static void test_cellar(void) {
     Game g = {0};
-    int Ce = CELLAR;
+    int Ce = P_CELLAR;
     scenario(&g, 0, (int[]){Ce, ESTATE, ESTATE, COPPER, COPPER, END}, (int[]){SILVER, GOLD, END}, NULL);
     step(&g, Ce);
     CHECK(g.dec == DEC_CELLAR && g.actions == 1);
@@ -199,7 +213,7 @@ static void test_cellar(void) {
 
 static void test_mine(void) {
     Game g = {0};
-    int Mn = MINE;
+    int Mn = P_MINE;
     uint8_t mask[NUM_ACTIONS];
     scenario(&g, 0, (int[]){Mn, COPPER, SILVER, ESTATE, ESTATE, END}, NULL, NULL);
     step(&g, Mn);
@@ -228,7 +242,7 @@ static void test_mine(void) {
 
 static void test_remodel(void) {
     Game g = {0};
-    int Re = REMODEL;
+    int Re = P_REMODEL;
     uint8_t mask[NUM_ACTIONS];
     scenario(&g, 0, (int[]){Re, GOLD, COPPER, COPPER, ESTATE, END}, NULL, NULL);
     step(&g, Re);
@@ -247,7 +261,7 @@ static void test_remodel(void) {
 
 static void test_workshop(void) {
     Game g = {0};
-    int Wo = WORKSHOP;
+    int Wo = P_WORKSHOP;
     uint8_t mask[NUM_ACTIONS];
     scenario(&g, 0, (int[]){Wo, COPPER, COPPER, ESTATE, ESTATE, END}, NULL, NULL);
     step(&g, Wo);
@@ -296,7 +310,7 @@ static void test_game_end(void) {
 
 static void test_bm_bot(void) {
     Game g = {0};
-    int S = SMITHY;
+    int S = P_SMITHY;
     scenario(&g, 0, (int[]){COPPER, END}, NULL, NULL);
     g.dec = DEC_BUY;
     struct { int coins, provinces, smithies, deck_size, vp_gap, want; } cases[] = {
@@ -332,18 +346,219 @@ static void test_bm_bot(void) {
     }
 
     // Discarding to Militia: Victory, then Copper, then extra Smithy, then Silver...
-    scenario(&g, 0, (int[]){MILITIA, COPPER, COPPER, COPPER, COPPER, END}, NULL,
+    scenario(&g, 0, (int[]){P_MILITIA, COPPER, COPPER, COPPER, COPPER, END}, NULL,
              (int[]){GOLD, SILVER, S, COPPER, ESTATE, END});
-    step(&g, MILITIA);
+    step(&g, P_MILITIA);
     CHECK(g.dec == DEC_MILITIA && bot_bm_smithy(&g) == ESTATE);
     step(&g, ESTATE);
     CHECK(bot_bm_smithy(&g) == COPPER);
 
-    scenario(&g, 0, (int[]){MILITIA, COPPER, COPPER, COPPER, COPPER, END}, NULL,
+    scenario(&g, 0, (int[]){P_MILITIA, COPPER, COPPER, COPPER, COPPER, END}, NULL,
              (int[]){GOLD, SILVER, S, S, SILVER, END});
-    step(&g, MILITIA);
+    step(&g, P_MILITIA);
     CHECK(bot_bm_smithy(&g) == S);      // second Smithy goes first
     step(&g, S);
+    CHECK(bot_bm_smithy(&g) == SILVER);
+}
+
+
+// ---------------------------------------------------------------------------
+// Deck Top kingdom
+static int top(const Game* g, int pl, int depth) {  // card `depth` from the top (0 = top)
+    const Player* P = &g->p[pl];
+    return depth < P->deck_n ? P->deck[P->deck_n - 1 - depth] : -1;
+}
+
+static void test_laboratory_festival(void) {
+    Game g = {0};
+    scenario_dt(&g, 0, (int[]){D_LABORATORY, COPPER, COPPER, COPPER, ESTATE, END},
+                (int[]){SILVER, GOLD, COPPER, END}, NULL);
+    step(&g, D_LABORATORY);
+    CHECK(g.dec == DEC_BUY && g.coins == 3 + 2 + 3);  // drew Silver + Gold
+    CHECK(g.p[0].deck_n == 1);
+
+    scenario_dt(&g, 0, (int[]){D_FESTIVAL, D_FESTIVAL, COPPER, COPPER, ESTATE, END}, NULL, NULL);
+    step(&g, D_FESTIVAL);
+    CHECK(g.actions == 2 && g.buys == 2 && g.coins == 2);
+    step(&g, D_FESTIVAL);
+    CHECK(g.dec == DEC_BUY && g.buys == 3 && g.coins == 2 + 2 + 2);  // no cards drawn
+}
+
+static void test_council_room(void) {
+    Game g = {0};
+    scenario_dt(&g, 0, (int[]){D_COUNCIL_ROOM, COPPER, COPPER, COPPER, ESTATE, END},
+                (int[]){COPPER, COPPER, COPPER, COPPER, GOLD, END}, NULL);
+    set_player(&g, 1, (int[]){COPPER, COPPER, COPPER, COPPER, COPPER, END}, (int[]){SILVER, END}, NULL);
+    step(&g, D_COUNCIL_ROOM);
+    CHECK(g.dec == DEC_BUY && g.buys == 2 && g.coins == 3 + 4);  // drew 4 Coppers
+    CHECK(g.p[1].hand_n == 6 && g.p[1].hand[SILVER] == 1);       // opponent drew 1
+}
+
+static void test_moneylender(void) {
+    Game g = {0};
+    uint8_t mask[NUM_ACTIONS];
+    int hand[] = {D_MONEYLENDER, COPPER, COPPER, ESTATE, ESTATE, END};
+    scenario_dt(&g, 0, hand, NULL, NULL);
+    step(&g, D_MONEYLENDER);
+    CHECK(g.dec == DEC_MONEYLENDER);
+    game_legal(&g, mask);
+    CHECK(mask[COPPER] && mask[ACT_PASS] && !mask[ESTATE]);
+    step(&g, COPPER);
+    CHECK(g.trash[COPPER] == 1 && g.p[0].owned[COPPER] == 1);
+    CHECK(g.dec == DEC_BUY && g.coins == 3 + 1);
+
+    scenario_dt(&g, 0, hand, NULL, NULL);
+    step(&g, D_MONEYLENDER);
+    step(&g, ACT_PASS);                 // "you may"
+    CHECK(g.dec == DEC_BUY && g.coins == 2 && g.trash[COPPER] == 0);
+
+    scenario_dt(&g, 0, (int[]){D_MONEYLENDER, SILVER, ESTATE, ESTATE, ESTATE, END}, NULL, NULL);
+    step(&g, D_MONEYLENDER);             // no Copper: nothing to decide
+    CHECK(g.dec == DEC_BUY && g.coins == 2);
+}
+
+static void test_harbinger(void) {
+    Game g = {0};
+    uint8_t mask[NUM_ACTIONS];
+    scenario_dt(&g, 0, (int[]){D_HARBINGER, COPPER, COPPER, COPPER, ESTATE, END},
+                (int[]){ESTATE, END}, NULL);
+    set_player(&g, 0, (int[]){D_HARBINGER, COPPER, COPPER, COPPER, ESTATE, END},
+               (int[]){ESTATE, END}, (int[]){GOLD, SILVER, END});
+    start_turn(&g);
+    step(&g, D_HARBINGER);
+    CHECK(g.dec == DEC_HARBINGER && g.actions == 1 && g.p[0].hand[ESTATE] == 2);
+    game_legal(&g, mask);
+    CHECK(mask[GOLD] && mask[SILVER] && mask[ACT_PASS] && !mask[ESTATE]);
+    step(&g, GOLD);
+    CHECK(top(&g, 0, 0) == GOLD && g.p[0].discard[GOLD] == 0 && g.p[0].known_top == 1);
+    CHECK(g.p[1].public_top == 0 && g.p[0].public_top == 0);  // opponent didn't see it
+    CHECK(g.dec == DEC_BUY && g.coins == 3);
+}
+
+static void test_vassal(void) {
+    Game g = {0};
+    scenario_dt(&g, 0, (int[]){D_VASSAL, COPPER, COPPER, ESTATE, ESTATE, END},
+                (int[]){D_LABORATORY, COPPER, COPPER, END}, NULL);
+    step(&g, D_VASSAL);
+    CHECK(g.dec == DEC_VASSAL && g.p[0].discard[D_LABORATORY] == 1);
+    step(&g, D_LABORATORY);              // play it from the discard pile
+    CHECK(g.p[0].play[D_LABORATORY] == 1 && g.p[0].discard[D_LABORATORY] == 0);
+    CHECK(g.dec == DEC_BUY && g.coins == 2 + 4);  // Vassal +$2, Lab drew 2 Coppers
+    CHECK(g.p[0].stats.turn_actions == 2);
+
+    scenario_dt(&g, 0, (int[]){D_VASSAL, COPPER, COPPER, ESTATE, ESTATE, END},
+                (int[]){D_LABORATORY, COPPER, COPPER, END}, NULL);
+    step(&g, D_VASSAL);
+    step(&g, ACT_PASS);                 // may decline
+    CHECK(g.dec == DEC_BUY && g.coins == 4 && g.p[0].discard[D_LABORATORY] == 1);
+
+    scenario_dt(&g, 0, (int[]){D_VASSAL, COPPER, COPPER, ESTATE, ESTATE, END}, (int[]){GOLD, END}, NULL);
+    step(&g, D_VASSAL);                  // non-Action: just discarded
+    CHECK(g.dec == DEC_BUY && g.coins == 4 && g.p[0].discard[GOLD] == 1);
+}
+
+static void test_bureaucrat(void) {
+    Game g = {0};
+    uint8_t mask[NUM_ACTIONS];
+    int attacker[] = {D_BUREAUCRAT, COPPER, COPPER, COPPER, COPPER, END};
+    scenario_dt(&g, 0, attacker, NULL, (int[]){ESTATE, DUCHY, COPPER, COPPER, COPPER, END});
+    step(&g, D_BUREAUCRAT);
+    CHECK(top(&g, 0, 0) == SILVER && g.p[0].owned[SILVER] == 1 && g.supply[SILVER] == 39);
+    CHECK(g.p[0].public_top == 1);      // gained onto deck in public
+    CHECK(g.dec == DEC_BUREAUCRAT && g.dec_player == 1);
+    game_legal(&g, mask);
+    CHECK(mask[ESTATE] && mask[DUCHY] && !mask[COPPER] && !mask[ACT_PASS]);
+    step(&g, DUCHY);
+    CHECK(top(&g, 1, 0) == DUCHY && g.p[1].hand_n == 4 && g.p[1].public_top == 1);
+    CHECK(g.dec == DEC_BUY && g.dec_player == 0 && g.coins == 4);
+
+    // One kind of Victory card: no choice.
+    scenario_dt(&g, 0, attacker, NULL, (int[]){ESTATE, ESTATE, COPPER, COPPER, COPPER, END});
+    step(&g, D_BUREAUCRAT);
+    CHECK(top(&g, 1, 0) == ESTATE && g.p[1].hand[ESTATE] == 1 && g.dec == DEC_BUY);
+
+    // No Victory cards: nothing happens to the victim.
+    scenario_dt(&g, 0, attacker, NULL, NULL);
+    step(&g, D_BUREAUCRAT);
+    CHECK(g.p[1].hand_n == 5 && g.p[1].deck_n == 0 && g.dec == DEC_BUY);
+}
+
+static void test_artisan(void) {
+    Game g = {0};
+    uint8_t mask[NUM_ACTIONS];
+    scenario_dt(&g, 0, (int[]){D_ARTISAN, COPPER, COPPER, ESTATE, ESTATE, END}, NULL, NULL);
+    step(&g, D_ARTISAN);
+    CHECK(g.dec == DEC_ARTISAN_GAIN && g.ctx == 5);
+    game_legal(&g, mask);
+    CHECK(mask[D_LABORATORY] && mask[D_FESTIVAL] && mask[DUCHY] && mask[SILVER]);
+    CHECK(!mask[GOLD] && !mask[D_ARTISAN] && !mask[PROVINCE] && !mask[ACT_PASS]);
+    step(&g, D_LABORATORY);
+    CHECK(g.p[0].hand[D_LABORATORY] == 1 && g.dec == DEC_ARTISAN_TOPDECK);
+    game_legal(&g, mask);
+    CHECK(mask[COPPER] && mask[ESTATE] && mask[D_LABORATORY] && !mask[ACT_PASS]);
+    step(&g, ESTATE);
+    CHECK(top(&g, 0, 0) == ESTATE && g.p[0].known_top == 1 && g.p[0].hand[ESTATE] == 1);
+    CHECK(g.dec == DEC_BUY && g.coins == 2);  // Lab in hand, but no Actions left
+}
+
+static void test_sentry(void) {
+    Game g = {0};
+    uint8_t mask[NUM_ACTIONS];
+    int hand[] = {D_SENTRY, COPPER, COPPER, COPPER, COPPER, END};
+    // Draw Silver, look at Estate (top) + Copper; trash Estate, keep Copper.
+    scenario_dt(&g, 0, hand, (int[]){SILVER, ESTATE, COPPER, GOLD, END}, NULL);
+    step(&g, D_SENTRY);
+    CHECK(g.p[0].hand[SILVER] == 1 && g.dec == DEC_SENTRY_TRASH && g.aside_n == 2);
+    game_legal(&g, mask);
+    CHECK(mask[ESTATE] && mask[COPPER] && mask[ACT_PASS] && !mask[GOLD]);
+    step(&g, ESTATE);
+    CHECK(g.trash[ESTATE] == 1 && g.p[0].owned[ESTATE] == 0 && g.dec == DEC_SENTRY_TRASH);
+    step(&g, ACT_PASS);
+    CHECK(g.dec == DEC_SENTRY_DISCARD);
+    step(&g, ACT_PASS);                 // put the Copper back
+    CHECK(top(&g, 0, 0) == COPPER && top(&g, 0, 1) == GOLD && g.p[0].known_top == 1);
+    CHECK(g.dec == DEC_BUY && g.coins == 4 + 2);
+
+    // Keep both, different kinds: choose the order.
+    scenario_dt(&g, 0, hand, (int[]){SILVER, ESTATE, GOLD, END}, NULL);
+    step(&g, D_SENTRY);
+    step(&g, ACT_PASS);
+    step(&g, ACT_PASS);
+    CHECK(g.dec == DEC_SENTRY_ORDER);
+    step(&g, GOLD);                     // Gold on top
+    CHECK(top(&g, 0, 0) == GOLD && top(&g, 0, 1) == ESTATE && g.p[0].known_top == 2);
+
+    // Discard both.
+    scenario_dt(&g, 0, hand, (int[]){SILVER, ESTATE, ESTATE, END}, NULL);
+    step(&g, D_SENTRY);
+    step(&g, ACT_PASS);
+    step(&g, ESTATE);
+    step(&g, ESTATE);
+    CHECK(g.p[0].discard[ESTATE] == 2 && g.p[0].deck_n == 0 && g.dec == DEC_BUY);
+
+    // Deck runs out: shuffle the discard to look.
+    scenario_dt(&g, 0, hand, (int[]){SILVER, END}, NULL);
+    set_player(&g, 0, hand, (int[]){SILVER, END}, (int[]){CURSE, END});
+    start_turn(&g);
+    step(&g, D_SENTRY);
+    CHECK(g.aside_n == 1 && g.aside[0] == CURSE && g.dec == DEC_SENTRY_TRASH);
+}
+
+static void test_bm_council_room(void) {
+    Game g = {0};
+    scenario_dt(&g, 0, (int[]){COPPER, END}, NULL, NULL);
+    g.dec = DEC_BUY;
+    g.coins = 5; g.buys = 1;
+    CHECK(bot_bm_smithy(&g) == D_COUNCIL_ROOM);  // its draw card here
+    g.p[0].owned[D_COUNCIL_ROOM] = 1; g.p[0].owned_n = 12;
+    CHECK(bot_bm_smithy(&g) == SILVER);
+    // With Council Room's +Buy: Province, then Silver with the leftover $3.
+    scenario_dt(&g, 0, (int[]){D_COUNCIL_ROOM, GOLD, GOLD, GOLD, ESTATE, END},
+                (int[]){SILVER, ESTATE, ESTATE, ESTATE, END}, NULL);
+    step(&g, D_COUNCIL_ROOM);
+    CHECK(g.dec == DEC_BUY && g.coins == 11 && g.buys == 2);
+    step(&g, bot_bm_smithy(&g));
+    CHECK(g.p[0].owned[PROVINCE] == 1 && g.coins == 3 && g.buys == 1);
     CHECK(bot_bm_smithy(&g) == SILVER);
 }
 
@@ -355,6 +570,7 @@ static int invariants_ok(const Game* g, const int* totals) {
         for (int p = 0; p < 2; p++) {
             const Player* P = &g->p[p];
             int zones = P->deck_counts[i] + P->hand[i] + P->discard[i] + P->play[i];
+            for (int k = 0; k < g->aside_n; k++) zones += p == g->cur && g->aside[k] == i;
             if (zones != P->owned[i]) return 0;
             n += zones;
         }
@@ -368,17 +584,18 @@ static int invariants_ok(const Game* g, const int* totals) {
         for (int i = 0; i < P->deck_n; i++) dc[P->deck[i]]++;
         if (h != P->hand_n || d != P->discard_n || k != P->deck_n || o != P->owned_n) return 0;
         if (memcmp(dc, P->deck_counts, NUM_PILES)) return 0;
+        if (P->known_top > P->deck_n || P->public_top > P->known_top) return 0;
     }
     return 1;
 }
 
-static void fuzz(int games, int p0_bm, int p1_bm) {
+static void fuzz(int kingdom, int games, int p0_bm, int p1_bm) {
     Game g = {0};
     int bad = 0, capped = 0;
     long steps = 0;
     for (int s = 0; s < games && bad < 5; s++) {
         uint64_t rng = rng_seed((uint64_t)s * 7919 + 13);
-        game_init(&g, KINGDOM_FIRST_GAME, (uint64_t)s);
+        game_init(&g, KINGDOMS[kingdom].cards, (uint64_t)s);
         int totals[NUM_PILES];
         for (int i = 0; i < NUM_PILES; i++) totals[i] = g.supply[i] + g.p[0].owned[i] + g.p[1].owned[i];
         uint8_t mask[NUM_ACTIONS];
@@ -392,7 +609,7 @@ static void fuzz(int games, int p0_bm, int p1_bm) {
         }
         capped += g.truncated;
     }
-    printf("  fuzz %s vs %s: %d games, %ld steps, %d turn-capped\n",
+    printf("  fuzz %-10s %s vs %s: %d games, %ld steps, %d turn-capped\n", KINGDOMS[kingdom].name,
            p0_bm ? "bm" : "random", p1_bm ? "bm" : "random", games, steps, capped);
     CHECK(bad == 0);
 }
@@ -410,9 +627,20 @@ int main(void) {
     test_workshop();
     test_game_end();
     test_bm_bot();
-    fuzz(20000, 0, 0);
-    fuzz(20000, 0, 1);
-    fuzz(5000, 1, 1);
+    test_laboratory_festival();
+    test_council_room();
+    test_moneylender();
+    test_harbinger();
+    test_vassal();
+    test_bureaucrat();
+    test_artisan();
+    test_sentry();
+    test_bm_council_room();
+    for (int k = 0; k < NUM_KINGDOMS; k++) {
+        fuzz(k, 20000, 0, 0);
+        fuzz(k, 20000, 0, 1);
+        fuzz(k, 5000, 1, 1);
+    }
     printf("%d/%d checks passed\n", checks - failures, checks);
     return failures != 0;
 }

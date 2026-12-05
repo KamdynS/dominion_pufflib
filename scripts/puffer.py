@@ -12,7 +12,7 @@ import sys
 import torch
 import pufferlib.models as models
 
-NUM_ACTIONS = 18
+NUM_ACTIONS = 34  # every 2nd-edition base card (33) + pass; see dominion_env.h
 _BasePolicy = models.Policy
 
 

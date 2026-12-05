@@ -1,4 +1,8 @@
-"""Shared helpers: ctypes bindings to env/dominion/libdominion.so and policy loading."""
+"""Shared helpers: ctypes bindings to env/dominion/libdominion.so and policy loading.
+
+Cards and actions use global CardIds (same layout as the RL env): action
+0..NUM_CARDS-1 = that card, PASS = NUM_CARDS.
+"""
 import ctypes
 import os
 import sys
@@ -14,26 +18,29 @@ OPP_BM, OPP_RANDOM, OPP_SELFPLAY = 0, 1, 2
 
 _vp, _i, _s = ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p
 _SIG = {
-    "dom_create": ([_i, ctypes.c_ulonglong], _vp),
+    "dom_create": ([_i, _i, ctypes.c_ulonglong], _vp),
     "dom_new_game": ([_vp, _s, _s, _s], None),
     "dom_obs": ([_vp, _i], ctypes.POINTER(ctypes.c_float)),
     "dom_step": ([_vp, _i], _i),
-    "dom_pile_name": ([_i], _s),
+    "dom_card_name": ([_i], _s),
+    "dom_card_impl": ([_i], _i),
+    "dom_kingdom_name": ([_i], _s),
+    "dom_kingdom_card": ([_i, _i], _i),
     "dom_destroy": ([_vp], None),
     "dom_set_log_hide": ([_vp, _i], None),
     "dom_set_log_file": ([_vp, _s], None),
     "dom_decision_name": ([_vp], _s),
     "dom_legal": ([_vp, ctypes.POINTER(ctypes.c_ubyte)], _i),
-    "dom_owned": ([_vp, _i, _i], _i),
-    "dom_hand": ([_vp, _i, _i], _i),
-    "dom_play": ([_vp, _i, _i], _i),
-    "dom_deck_count": ([_vp, _i, _i], _i),
-    "dom_discard": ([_vp, _i, _i], _i),
+    "dom_in_kingdom": ([_vp, _i], _i),
     "dom_supply": ([_vp, _i], _i),
     "dom_cost": ([_vp, _i], _i),
+    "dom_known_top": ([_vp, _i, _i], _i),
+    "dom_aside": ([_vp, _i], _i),
 }
+for _fn in ["dom_owned", "dom_hand", "dom_play", "dom_deck_count", "dom_discard"]:
+    _SIG[_fn] = ([_vp, _i, _i], _i)
 for _fn in ["dom_decider", "dom_winner", "dom_went_first", "dom_coins", "dom_actions", "dom_buys",
-            "dom_ctx", "dom_current", "dom_decision"]:
+            "dom_ctx", "dom_current", "dom_decision", "dom_vassal_card"]:
     _SIG[_fn] = ([_vp], _i)
 for _fn in ["dom_vp", "dom_turns", "dom_actions_played", "dom_max_actions_turn", "dom_cards_drawn"]:
     _SIG[_fn] = ([_vp, _i], _i)
@@ -45,8 +52,18 @@ for _fn, (_args, _res) in _SIG.items():
 
 OBS = lib.dom_obs_size()
 NUM_ACTIONS = lib.dom_num_actions()
-PASS = NUM_ACTIONS - 1
-PILE_NAMES = [lib.dom_pile_name(i).decode() for i in range(PASS)]
+NUM_CARDS = lib.dom_num_cards()
+PASS = NUM_CARDS
+CARD_NAMES = [lib.dom_card_name(i).decode() for i in range(NUM_CARDS)]
+KINGDOMS = [lib.dom_kingdom_name(k).decode() for k in range(lib.dom_num_kingdoms())]
+
+
+def kingdom_cards(k):
+    return [lib.dom_kingdom_card(k, s) for s in range(10)]
+
+
+def card_id(name):
+    return CARD_NAMES.index(name)
 
 
 def load_policy(path, hidden=128, layers=2):
@@ -69,3 +86,8 @@ def legal(h):
     mask = (ctypes.c_ubyte * NUM_ACTIONS)()
     lib.dom_legal(h, mask)
     return [a for a in range(NUM_ACTIONS) if mask[a]]
+
+
+def game_cards(h):
+    """CardIds in the current game (basic cards + kingdom), in CardId order."""
+    return [c for c in range(NUM_CARDS) if lib.dom_in_kingdom(h, c)]

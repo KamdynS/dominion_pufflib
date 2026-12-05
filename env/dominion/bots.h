@@ -4,11 +4,16 @@
 
 static inline int pile_ok(const Game* g, int pile) { return pile >= 0 && g->supply[pile] > 0; }
 
-// Big Money + Smithy, exactly as agreed (see docs/rules.md).
+// The draw card BM uses in this kingdom: Smithy, else Council Room, else none (-1).
+static inline int bm_draw_card(const Game* g) {
+    return g->pile_of[SMITHY] >= 0 ? g->pile_of[SMITHY] : g->pile_of[COUNCIL_ROOM];
+}
+
+// Big Money + X (X = Smithy or Council Room), exactly as agreed (see docs/rules.md).
 static int bot_bm_smithy(const Game* g) {
     const int me = g->dec_player;
     const Player* P = &g->p[me];
-    const int smithy = g->pile_of[SMITHY];
+    const int smithy = bm_draw_card(g);  // "smithy" below means the draw card X
 
     switch (g->dec) {
     case DEC_ACTION:
@@ -24,7 +29,7 @@ static int bot_bm_smithy(const Game* g) {
         if (c >= 2 && P_left <= 2 && pile_ok(g, ESTATE)) return ESTATE;   // 3
         if (c >= 6 && pile_ok(g, GOLD)) return GOLD;                      // 4
         if (c >= 5 && P_left <= 5 && pile_ok(g, DUCHY)) return DUCHY;     // 5
-        if (c >= 4 && pile_ok(g, smithy)) {                               // 6
+        if (smithy >= 0 && c >= g->cost[smithy] && pile_ok(g, smithy)) { // 6
             int owned = P->owned[smithy];
             if (owned == 0 || (owned == 1 && P->owned_n >= 16)) return smithy;
         }
@@ -42,6 +47,11 @@ static int bot_bm_smithy(const Game* g) {
         if (smithy >= 0 && P->hand[smithy]) return smithy;
         if (P->hand[GOLD]) return GOLD;
         break;  // holding cards BM never buys: fall through to first legal
+    }
+    case DEC_BUREAUCRAT: {
+        static const uint8_t order[] = {ESTATE, DUCHY, PROVINCE};
+        for (unsigned i = 0; i < sizeof(order); i++) if (P->hand[order[i]]) return order[i];
+        break;
     }
     default:
         break;

@@ -23,7 +23,7 @@ for ep in range(epochs):
     p.rollouts()
     # Inspect the rollout itself
     obs = p.observations  # (T, N, obs)
-    mask = obs[..., -18:]
+    mask = obs[..., -puffer.NUM_ACTIONS:]
     acts = p.actions[..., 0].long()
     legal_taken = mask.gather(-1, acts.unsqueeze(-1)).squeeze(-1)
     p.train()
