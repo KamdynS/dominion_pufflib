@@ -45,6 +45,7 @@ void dom_new_game(Handle* h, const char* log_path, const char* name0, const char
     run_opponent(&h->env);
     write_obs(&h->env, 0);
     if (h->env.selfplay) write_obs(&h->env, 1);
+    if (h->log) fflush(h->log);
 }
 
 // Observation from `seat`'s point of view.
