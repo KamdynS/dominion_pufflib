@@ -7,3 +7,5 @@ checkpoints/
 logs/
 wandb/
 .direnv/
+env/dominion/sim
+env/dominion/test_rules

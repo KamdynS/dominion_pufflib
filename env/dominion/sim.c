@@ -1,0 +1,96 @@
+// sim.c — command-line driver for the Dominion engine.
+//   sim log   <seed> [p0] [p1]   print one full game
+//   sim match <games> [p0] [p1]  win rates, game lengths, speed
+// Policies: bm (Big Money + Smithy), random
+#include <stdlib.h>
+#include <time.h>
+#include "dominion.h"
+#include "bots.h"
+
+typedef enum { POL_BM, POL_RANDOM } Policy;
+
+static Policy parse_policy(const char* s) {
+    if (!strcmp(s, "bm")) return POL_BM;
+    if (!strcmp(s, "random")) return POL_RANDOM;
+    fprintf(stderr, "unknown policy '%s' (bm, random)\n", s);
+    exit(1);
+}
+
+static int act(const Game* g, Policy p, uint64_t* rng) {
+    return p == POL_BM ? bot_bm_smithy(g) : bot_random(g, rng);
+}
+
+// Plays one game to completion. Returns # of decisions made.
+static long play(Game* g, const Policy pol[2], uint64_t seed) {
+    uint64_t rng = rng_seed(seed ^ 0xD0D0D0D0ULL);
+    game_init(g, KINGDOM_FIRST_GAME, seed);
+    long n = 0;
+    while (!g->game_over) {
+        int a = act(g, pol[g->dec_player], &rng);
+        if (game_step(g, a)) {
+            fprintf(stderr, "illegal action %d in decision %s (seed %llu)\n",
+                    a, DECISION_NAMES[g->dec], (unsigned long long)seed);
+            exit(1);
+        }
+        n++;
+    }
+    return n;
+}
+
+static double now(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec + t.tv_nsec * 1e-9;
+}
+
+int main(int argc, char** argv) {
+    if (argc < 3) {
+        fprintf(stderr, "usage: sim log <seed> [p0] [p1] | sim match <games> [p0] [p1]\n");
+        return 1;
+    }
+    const char* pn[2] = {argc > 3 ? argv[3] : "bm", argc > 4 ? argv[4] : "bm"};
+    Policy pol[2] = {parse_policy(pn[0]), parse_policy(pn[1])};
+    static Game g;  // ~1.3 KB; static just to keep it off the stack
+
+    if (!strcmp(argv[1], "log")) {
+        char n0[32], n1[32];
+        snprintf(n0, sizeof n0, "P0(%s)", pn[0]);
+        snprintf(n1, sizeof n1, "P1(%s)", pn[1]);
+        g.log = stdout; g.names[0] = n0; g.names[1] = n1;
+        play(&g, pol, strtoull(argv[2], NULL, 10));
+        return 0;
+    }
+
+    if (!strcmp(argv[1], "match")) {
+        long games = atol(argv[2]);
+        long wins[2] = {0}, ties = 0, first_wins = 0, truncated = 0;
+        long decisions = 0, turns = 0, vp[2] = {0}, actions_played[2] = {0};
+        double t0 = now();
+        for (long i = 0; i < games; i++) {
+            long d = play(&g, pol, (uint64_t)i);
+            decisions += d;
+            turns += g.p[0].turns + g.p[1].turns;
+            truncated += g.truncated;
+            for (int p = 0; p < 2; p++) {
+                vp[p] += player_vp(&g, p);
+                actions_played[p] += g.p[p].stats.actions_played;
+            }
+            if (g.winner < 0) ties++;
+            else { wins[g.winner]++; first_wins += g.winner == g.first; }
+        }
+        double dt = now() - t0;
+        printf("%ld games  %s vs %s\n", games, pn[0], pn[1]);
+        printf("  P0 wins %.1f%%  P1 wins %.1f%%  ties %.1f%%  first-player wins %.1f%%  turn-capped %ld\n",
+               100.0 * wins[0] / games, 100.0 * wins[1] / games, 100.0 * ties / games,
+               100.0 * first_wins / games, truncated);
+        printf("  avg turns/player %.2f  avg VP %.1f / %.1f  actions played/game %.1f / %.1f\n",
+               turns / 2.0 / games, (double)vp[0] / games, (double)vp[1] / games,
+               (double)actions_played[0] / games, (double)actions_played[1] / games);
+        printf("  avg decisions/game %.1f\n", (double)decisions / games);
+        printf("  speed: %.0f games/s, %.2fM decisions/s (1 thread)\n",
+               games / dt, decisions / dt / 1e6);
+        return 0;
+    }
+    fprintf(stderr, "unknown command '%s'\n", argv[1]);
+    return 1;
+}

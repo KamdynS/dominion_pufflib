@@ -33,6 +33,7 @@
           # Use Nix's Python; uv's downloaded Pythons don't run on NixOS.
           UV_PYTHON = "${python}/bin/python";
           UV_PYTHON_DOWNLOADS = "never";
+          NIX_ENFORCE_NO_NATIVE = "0"; # allow -march=native for the simulator
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
           LIBRARY_PATH = pkgs.lib.makeLibraryPath [ ompCompat pkgs.llvmPackages.openmp ];
         };
