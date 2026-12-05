@@ -65,3 +65,22 @@ ended up. Differences from the hand-coded bot (from `scripts/strategy.py`):
 Why the others failed: win/loss-only curriculum learns to beat *random* opponents with
 strategies that don't transfer, then gets zero signal against BM. Per-turn draw rewards
 create an engine habit that survives even after the reward fades.
+
+## 2026-12-05 — Batch 3: longer self-play, pure self-play
+
+| run | setup | win vs BM+Smithy | strategy |
+|---|---|---|---|
+| b3_self_long | self-play (10% BM envs), 600M steps / ~31 min | 54% (39M) → 57% (157M) → **59%** (471M+) | Smithy-BM, refined; never a Village |
+| **b3_self_pure** | **100% self-play**, no BM games at all, 100M | **58.9%** (61% in a 1000-game run) | **Militia + Market Big Money** |
+
+- Long training refines but doesn't change strategy: the 600M bot is dead even (50.5%) with
+  the 100M bot from batch 2. No engines at any checkpoint.
+- **Pure self-play found a different, stronger answer**: opens Militia/Silver (84%), buys
+  Militia at $4 and Market at $5 early, Gold at $6–7, Duchy dancing from ~4 Provinces left.
+  Final deck ≈ 4 Gold, 2.5 Silver, 2.4 Market, 2.4 Militia, 4 Provinces. Beats the
+  Smithy-BM self-play bot 55% head-to-head.
+- Interpretation: 10% of games vs a fixed BM bot was enough to pull training toward the
+  counter-BM strategy (Smithy-BM). In pure self-play the opponent is itself, so the attack
+  (Militia) becomes valuable.
+
+Play against any of these: `python scripts/play.py results/b3_self_pure.pt`
