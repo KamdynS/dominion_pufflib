@@ -1,0 +1,5 @@
+[submodule "third_party/PufferLib"]
+	path = third_party/PufferLib
+	url = https://github.com/PufferAI/PufferLib.git
+	branch = 4.0
+	ignore = untracked
