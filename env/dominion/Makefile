@@ -1,7 +1,7 @@
 CC ?= clang
 CFLAGS = -O2 -march=native -Wall -Wextra -Wno-unused-function -std=gnu11
 
-all: sim test_rules
+all: sim test_rules libdominion.so
 
 sim: sim.c dominion.h bots.h
 	$(CC) $(CFLAGS) sim.c -o $@
@@ -13,6 +13,9 @@ test: test_rules
 	./test_rules
 
 clean:
-	rm -f sim test_rules
+	rm -f sim test_rules libdominion.so
 
 .PHONY: all test clean
+
+libdominion.so: capi.c dominion_env.h dominion.h bots.h
+	$(CC) $(CFLAGS) -shared -fPIC capi.c -o $@ -lm

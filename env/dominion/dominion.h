@@ -98,6 +98,9 @@ typedef struct {
     uint16_t max_coins_turn;
     uint16_t cards_drawn_actions; // cards drawn by Action effects
     uint16_t turn_actions;      // scratch: Actions played this turn
+    uint16_t turn_drawn, turn_buys, turn_coins;  // scratch: this turn
+    // Totals for the player's most recently completed turn (for reward shaping).
+    uint16_t last_actions, last_drawn, last_buys, last_coins;
 } PlayerStats;
 
 typedef struct {
@@ -292,6 +295,7 @@ static void goto_action_phase(Game* g) {
     }
     if (silvers) g->coins += g->merchants;  // each Merchant: +$1 on first Silver
     if (g->coins > P->stats.max_coins_turn) P->stats.max_coins_turn = (uint16_t)g->coins;
+    P->stats.turn_coins = (uint16_t)g->coins;
     if (played || g->merchants) {
         LOG(g, "  %s plays treasures -> $%d\n", g->names[g->cur], g->coins);
     }
@@ -322,8 +326,11 @@ static void cleanup(Game* g) {
         P->play[i] = 0;
     }
     P->hand_n = 0;
-    if (P->stats.turn_actions > P->stats.max_actions_turn) P->stats.max_actions_turn = P->stats.turn_actions;
-    P->stats.turn_actions = 0;
+    PlayerStats* S = &P->stats;
+    if (S->turn_actions > S->max_actions_turn) S->max_actions_turn = S->turn_actions;
+    S->last_actions = S->turn_actions; S->last_drawn = S->turn_drawn;
+    S->last_buys = S->turn_buys; S->last_coins = S->turn_coins;
+    S->turn_actions = S->turn_drawn = S->turn_buys = S->turn_coins = 0;
     LOG(g, "  %s draws:", g->names[g->cur]);
     draw(g, g->cur, HAND_SIZE);
     LOG(g, "\n");
@@ -426,6 +433,7 @@ static void play_action(Game* g, int c) {
         break;
     }
     P->stats.cards_drawn_actions += drawn;
+    P->stats.turn_drawn += drawn;
     goto_action_phase(g);
 }
 
@@ -495,6 +503,7 @@ static void game_apply(Game* g, int a) {
         gain(g, g->cur, a, 0);
         g->coins -= g->cost[a];
         g->buys--;
+        g->p[g->cur].stats.turn_buys++;
         LOG(g, "  %s buys %s\n", who, pile_name(g, a));
         if (g->buys == 0) cleanup(g);
         break;
@@ -508,6 +517,7 @@ static void game_apply(Game* g, int a) {
             LOG(g, "  %s draws %d:", who, g->ctx);
             int drawn = draw(g, g->cur, g->ctx);
             P->stats.cards_drawn_actions += drawn;
+            P->stats.turn_drawn += drawn;
             LOG(g, "\n");
             g->ctx = 0;
             goto_action_phase(g);

@@ -50,6 +50,7 @@ typedef struct {
     float draw_per_turn;      // cards drawn by Action effects per turn
     float max_coins_turn;
     float illegal;            // should stay 0 with masking
+    float shaped;             // shaping reward per game
     float owned[NUM_PILES];   // final deck composition
     float n;                  // required last
 } Log;
@@ -72,6 +73,12 @@ typedef struct {
     float vp_anneal_steps;    // ...decayed linearly to 0 over this many of THIS env's
                               // steps (global steps ~= this * total_agents). 0 = no decay.
     float steps;
+    // Per-turn shaping, paid when the agent finishes a turn:
+    //   coins * (coins/8) + actions * (actions played/3) + draw * (cards drawn/5) + buys * (buys/2)
+    float shape_coins, shape_actions, shape_draw, shape_buys;
+    float shape_anneal_steps;  // like vp_anneal_steps; 0 = constant
+    int last_turns;
+    float shaped;              // shaping reward accumulated this game (for logging)
     int episode_len;
     int illegal;
 } Dominion;
@@ -137,6 +144,8 @@ static void new_game(Dominion* env) {
     game_init(&env->game, KINGDOM_FIRST_GAME, rng_next(&env->seed_state));
     env->episode_len = 0;
     env->illegal = 0;
+    env->last_turns = 0;
+    env->shaped = 0;
     run_opponent(env);
 }
 
@@ -167,6 +176,7 @@ static void add_log(Dominion* env, float reward) {
     l->draw_per_turn += P->stats.cards_drawn_actions / turns;
     l->max_coins_turn += P->stats.max_coins_turn;
     l->illegal += env->illegal;
+    l->shaped += env->shaped;
     for (int i = 0; i < NUM_PILES; i++) l->owned[i] += P->owned[i];
     l->n += 1;
 }
@@ -195,6 +205,23 @@ void c_step(Dominion* env) {
     env->steps++;
     run_opponent(env);
 
+    // Shaping for each agent turn completed during this step.
+    const Player* P = &g->p[0];
+    if (P->turns != env->last_turns) {
+        env->last_turns = P->turns;
+        const PlayerStats* S = &P->stats;
+        float sh = env->shape_coins * S->last_coins / 8.0f
+                 + env->shape_actions * S->last_actions / 3.0f
+                 + env->shape_draw * S->last_drawn / 5.0f
+                 + env->shape_buys * S->last_buys / 2.0f;
+        if (env->shape_anneal_steps > 0) {
+            float frac = 1.0f - env->steps / env->shape_anneal_steps;
+            sh *= frac > 0 ? frac : 0;
+        }
+        env->rewards[0] += sh;
+        env->shaped += sh;
+    }
+
     if (g->game_over) {
         float r = g->winner == 0 ? 1.0f : (g->winner < 0 ? 0.0f : -1.0f);
         if (g->truncated) r = -1.0f;
@@ -210,9 +237,9 @@ void c_step(Dominion* env) {
             float margin = tanhf((player_vp(g, 0) - player_vp(g, 1)) / 60.0f);
             r = (1.0f - coef) * r + coef * margin;
         }
-        env->rewards[0] = r;
+        env->rewards[0] += r;
         env->terminals[0] = 1;
-        add_log(env, r);
+        add_log(env, env->shaped + r);
         new_game(env);
     }
     write_obs(env);
