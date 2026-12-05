@@ -35,7 +35,7 @@ while p.global_step < args["train"]["total_timesteps"]:
         env["step"] = p.global_step
         history.append(env)
     if p.epoch % 20 == 0 and env:
-        print(f"[{name}] {p.global_step/1e6:6.1f}M  win={env.get('win', 0):.3f} "
+        print(f"[{name}] {p.global_step/1e6:6.1f}M  win={env.get('win', 0):.3f} vs_bm={env.get('win_vs_bm', 0):.3f} bm_frac={env.get('bm_frac', 0):.2f} "
               f"vp={env.get('vp', 0):.1f}-{env.get('opp_vp', 0):.1f} "
               f"act/turn={env.get('actions_per_turn', 0):.2f} len={env.get('episode_length', 0):.0f} "
               f"village={env.get('own_village', 0):.1f} smithy={env.get('own_smithy', 0):.1f}",

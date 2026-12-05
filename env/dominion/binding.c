@@ -11,8 +11,16 @@
 #include "vecenv.h"
 
 void my_init(Env* env, Dict* kwargs) {
-    env->num_agents = 1;
-    env->opponent = (int)dict_get(kwargs, "opponent")->value;
+    int opponent = (int)dict_get(kwargs, "opponent")->value;
+    float anchor_frac = (float)dict_get(kwargs, "selfplay_bm_frac")->value;
+    env->selfplay = opponent == OPP_SELFPLAY;
+    env->base_opp = env->selfplay ? OPP_BM_SMITHY : opponent;
+    // Selfplay configs: every env has 2 slots (keeps total_agents exact). A
+    // fraction are "anchor" envs: agent (seat 0) vs BM, slot 1 a dummy.
+    env->num_agents = env->selfplay ? 2 : 1;
+    if (env->selfplay && (env->rng % 1000) < (unsigned)(anchor_frac * 1000)) env->selfplay = 0;
+    env->opp_random_start = (float)dict_get(kwargs, "opp_random_start")->value;
+    env->opp_anneal_steps = (float)dict_get(kwargs, "opp_anneal_steps")->value;
     env->vp_coef = (float)dict_get(kwargs, "vp_coef")->value;
     env->vp_anneal_steps = (float)dict_get(kwargs, "vp_anneal_steps")->value;
     env->shape_coins = (float)dict_get(kwargs, "shape_coins")->value;
@@ -41,9 +49,9 @@ void my_log(Log* log, Dict* out) {
     dict_set(out, "episode_length", log->episode_length);
     dict_set(out, "win", log->win);
     dict_set(out, "truncated", log->truncated);
-    // won_first / went_first etc. are averaged over all games; ratio gives per-seat win rate
-    dict_set(out, "win_when_first", log->went_first > 0 ? log->won_first / log->went_first : 0);
-    dict_set(out, "win_when_second", log->went_first < 1 ? log->won_second / (1 - log->went_first) : 0);
+    // Fields are averages over all games, so the ratio is the win rate vs BM.
+    dict_set(out, "win_vs_bm", log->bm_game > 0 ? log->bm_win / log->bm_game : 0);
+    dict_set(out, "bm_frac", log->bm_game);
     dict_set(out, "turns", log->turns);
     dict_set(out, "vp", log->vp);
     dict_set(out, "opp_vp", log->opp_vp);

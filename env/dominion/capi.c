@@ -16,7 +16,8 @@ Handle* dom_create(int opponent, unsigned long long seed) {
     h->env.rewards = &h->reward;
     h->env.terminals = &h->terminal;
     h->env.num_agents = 1;
-    h->env.opponent = opponent;
+    h->env.base_opp = opponent;
+    h->env.game_opp = opponent;
     h->env.seed_state = rng_seed(seed);
     h->env.bot_rng = rng_seed(seed ^ 0xB07B07ULL);
     return h;
@@ -36,10 +37,10 @@ void dom_new_game(Handle* h, const char* log_path) {
     Game* g = &h->env.game;
     g->log = h->log;
     g->names[0] = "Bot";
-    g->names[1] = h->env.opponent == OPP_RANDOM ? "Random" : "BigMoney";
+    g->names[1] = h->env.base_opp == OPP_RANDOM ? "Random" : "BigMoney";
     game_init(g, KINGDOM_FIRST_GAME, rng_next(&h->env.seed_state));
     run_opponent(&h->env);
-    write_obs(&h->env);
+    write_obs(&h->env, 0);
 }
 
 const float* dom_obs(Handle* h) { return h->obs; }
@@ -49,7 +50,7 @@ int dom_step(Handle* h, int a) {
     Game* g = &h->env.game;
     if (game_step(g, a)) return -1;
     run_opponent(&h->env);
-    write_obs(&h->env);
+    write_obs(&h->env, 0);
     if (g->game_over && h->log) fflush(h->log);
     return g->game_over;
 }
