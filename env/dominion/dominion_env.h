@@ -114,6 +114,11 @@ typedef struct {
     //   coins * (coins/8) + actions * (actions played/3) + draw * (cards drawn/5) + buys * (buys/2)
     float shape_coins, shape_actions, shape_draw, shape_buys;
     float shape_anneal_steps;
+    // Exploring starts (training only): with this probability per agent seat, add
+    // explore_cards random kingdom cards to that player's discard pile at game start
+    // (as if bought on turns 1-2). Lets the agent experience decks it wouldn't build yet.
+    float explore_prob;
+    int explore_cards;
 
     int last_turns[2];
     float shaped[2];          // shaping paid this game, per seat
@@ -248,6 +253,15 @@ static void new_game(Dominion* env) {
     int k = env->kingdom_cfg;
     if (k == KINGDOM_RANDOM) k = (int)rng_below(&env->bot_rng, NUM_KINGDOMS);
     game_init(&env->game, KINGDOMS[k].cards, rng_next(&env->seed_state));
+    for (int s = 0; s < 2 && env->explore_prob > 0; s++) {
+        if (!seat_is_agent(env, s)) continue;
+        float u = (rng_next(&env->bot_rng) >> 40) / (float)(1 << 24);
+        if (u >= env->explore_prob) continue;
+        for (int n = 0; n < env->explore_cards; n++) {
+            int pile = NUM_BASE_PILES + (int)rng_below(&env->bot_rng, NUM_PILES - NUM_BASE_PILES);
+            if (env->game.supply[pile]) gain(&env->game, s, pile, TO_DISCARD);
+        }
+    }
     env->episode_len = 0;
     env->illegal = 0;
     env->last_turns[0] = env->last_turns[1] = 0;

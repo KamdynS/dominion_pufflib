@@ -29,6 +29,8 @@ void my_init(Env* env, Dict* kwargs) {
     env->shape_draw = (float)dict_get(kwargs, "shape_draw")->value;
     env->shape_buys = (float)dict_get(kwargs, "shape_buys")->value;
     env->shape_anneal_steps = (float)dict_get(kwargs, "shape_anneal_steps")->value;
+    env->explore_prob = (float)dict_get(kwargs, "explore_prob")->value;
+    env->explore_cards = (int)dict_get(kwargs, "explore_cards")->value;
     uint64_t seed = (uint64_t)dict_get(kwargs, "seed")->value;
     env->seed_state = rng_seed(seed * 1000003ULL + env->rng);
     env->bot_rng = rng_seed(env->seed_state ^ 0xB07B07ULL);
