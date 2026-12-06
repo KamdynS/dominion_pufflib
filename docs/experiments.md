@@ -206,3 +206,20 @@ Deck Top with the same settings (`dt_long`, 200M): still Bureaucrat + Council Ro
 
 Open question: what caused the transition — the pool, λ/entropy, or just training long enough?
 (ablations queued: same 200M run without the pool, and plain self-play for 200M).
+
+## 2026-12-05 — The other recommended kingdoms (self-play + pool + λ0.99 + ent 0.03, 50M steps)
+
+⚠️ These kingdoms use the 7 newest cards and kingdom lists written from memory — pending
+Kamdyn's rules check. Measured vs Big Money (with Smithy where the kingdom has it, otherwise
+plain BM — a weak yardstick, so the *strategy* is the interesting part).
+
+| kingdom | vs BM | what self-play found |
+|---|---|---|
+| Size Distortion | 94.4% (plain BM) | **Gardens rush**: ~7.6 Gardens, Bureaucrat 2, Festival 1.6, Bandit/Workshop; ~62 VP |
+| Sleight of Hand | 61.0% (BM+Smithy) | **Gardens + Festival + Militia**: ~7.6 Gardens, 4.5 Festivals (+Buy), 3 Militias |
+| Improvements | 93.2% (plain BM) | **Witch Big Money**: 2–3 Witches + 1–2 Moats for defense |
+| Silver & Gold | 86.8% (plain BM) | Lab/Harbinger money with Bureaucrat, Merchant, Bandit |
+
+Self-play rediscovered well-known strategies from scratch: Smithy-BM, Militia/Market money,
+Witch-BM (with Moat as a counter), Gardens rushes — and, given enough training, a thinning
+cantrip engine in the Engine Test kingdom.
