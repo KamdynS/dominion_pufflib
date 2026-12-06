@@ -172,3 +172,37 @@ Province-timing bug and tuning, best results:
   family — not a different strategy class.
 - Every strong strategy so far, learned or hand-written, is money plus a few good cards.
   I could not hand-build a chaining engine that beats Big Money on these boards.
+
+## 2026-12-05 — 🎉 Self-play discovers an engine (Engine Test kingdom, long run)
+
+Setup (`et_long`): pure self-play + past-self pool (50% of games vs older snapshots) +
+GAE λ 0.99 (longer credit) + entropy 0.03, **200M steps (~22 min)**, win/loss reward only.
+Nothing engine-specific in the reward or opponents.
+
+| snapshot | vs plain BM | Actions/turn | max Actions in a turn | cards drawn/turn | deck (kingdom cards) |
+|---|---|---|---|---|---|
+| 26M | 69.0% | 0.79 | 2.6 | 0.9 | Lab 1.8, Moneylender 1 |
+| 52M | 73.2% | 0.85 | 2.7 | 0.9 | Lab 1.6, Moneylender 0.9 |
+| 78M | 83.2% | 1.22 | 3.5 | 1.2 | Remodel 2.1, Lab 1.8, Merchant 1 |
+| **104M** | **88.9%** | **3.58** | **9.7** | **4.9** | **Lab 5, Merchant 2.5, Cellar 1.2, Remodel 1.1** |
+| 131M | 88.7% | 4.66 | 12.9 | 6.1 | Lab 5.2, Merchant 4.2, Cellar 2.6, Market 1.7, Remodel 1.2 |
+| final (200M) | 81.6% | 3.79 | 10.7 | 4.8 | Merchant 4.3, Lab 4.2, Cellar 1.6, Remodel 1.1, Market 0.9 |
+
+**A phase transition between ~78M and ~104M steps:** from "Lab money" (≤ 1 Action/turn) to a
+thinning cantrip engine (4–5 Actions/turn, 10–13 in its biggest turn, drawing ~5 extra cards
+per turn). Head-to-head, the final bot beats: plain BM **90.3%**, the hand-tuned reference
+engine **90.3%**, and the 50M-step pool bot (BM + Markets) **85.8%**.
+
+What the engine does (from game logs + strategy table, 131M snapshot):
+- Opens **Moneylender/Silver** (83%) or Remodel.
+- **Thins:** Remodel turns Estates into Merchants/Moneylender and Coppers into Cellars;
+  Moneylender trashes Coppers.
+- **Builds:** Laboratory at $5–10 while 7–8 Provinces remain (even at $8–10!), Merchants at $3–4.
+- **Greens in bursts:** Market's +Buy for Province + Duchy turns; VP 0 → 9 → 18 → 24 → 30 over
+  four turns in a typical game. Duchy over Province with 3–4 Provinces left.
+
+Deck Top with the same settings (`dt_long`, 200M): still Bureaucrat + Council Room money
+(60% vs BM+CR, 53% vs the previous best), adding a little Sentry/Lab/Festival — no transition.
+
+Open question: what caused the transition — the pool, λ/entropy, or just training long enough?
+(ablations queued: same 200M run without the pool, and plain self-play for 200M).
