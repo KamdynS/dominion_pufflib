@@ -84,11 +84,15 @@ static const CardDef CARDS[NUM_CARDS] = {
 
 // Recommended kingdoms (2nd edition). Pile order within a kingdom is fixed.
 typedef struct { const char* name; uint8_t cards[10]; } KingdomDef;
-enum { K_FIRST_GAME, K_DECK_TOP, NUM_KINGDOMS };
+enum { K_FIRST_GAME, K_DECK_TOP, K_ENGINE_TEST, NUM_KINGDOMS };
 static const KingdomDef KINGDOMS[NUM_KINGDOMS] = {
     [K_FIRST_GAME] = {"First Game", {CELLAR, MARKET, MERCHANT, MILITIA, MINE, MOAT, REMODEL, SMITHY, VILLAGE, WORKSHOP}},
     [K_DECK_TOP]   = {"Deck Top", {ARTISAN, BUREAUCRAT, COUNCIL_ROOM, FESTIVAL, HARBINGER, LABORATORY,
                                    MONEYLENDER, SENTRY, VASSAL, VILLAGE}},
+    // Custom positive control (not a recommended set): no terminal draw, so Big Money
+    // is weak; Lab/Market/Festival + Copper trashing should win.
+    [K_ENGINE_TEST] = {"Engine Test", {CELLAR, FESTIVAL, HARBINGER, LABORATORY, MARKET, MERCHANT,
+                                       MONEYLENDER, REMODEL, SENTRY, VILLAGE}},
 };
 #define KINGDOM_FIRST_GAME (KINGDOMS[K_FIRST_GAME].cards)
 #define KINGDOM_DECK_TOP (KINGDOMS[K_DECK_TOP].cards)
