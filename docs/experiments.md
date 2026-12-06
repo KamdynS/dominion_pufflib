@@ -204,8 +204,52 @@ What the engine does (from game logs + strategy table, 131M snapshot):
 Deck Top with the same settings (`dt_long`, 200M): still Bureaucrat + Council Room money
 (60% vs BM+CR, 53% vs the previous best), adding a little Sentry/Lab/Festival — no transition.
 
-Open question: what caused the transition — the pool, λ/entropy, or just training long enough?
-(ablations queued: same 200M run without the pool, and plain self-play for 200M).
+### Ablation: what caused it? (3 more 200M runs, Engine Test, 500 games vs BM per checkpoint)
+
+| run | settings | engine appears | peak vs BM | final vs BM |
+|---|---|---|---|---|
+| `et_long` | pool + λ0.99 + ent 0.03, seed 0 | 78–104M | 88.9% (104M) | 81.6% |
+| `et_long_s2` | same, **different seed** | 78–104M | 87.8% (131M) | **45.6%** |
+| `et_long_nopool` | λ0.99 + ent 0.03, **no pool** | ~104–131M (gradual) | 84.2% (78M) | 69.0% |
+| `et_plain_long` | **default settings**, plain self-play | ~183M | 87.8% (final) | 87.8% |
+
+`et_long_s2` checkpoints, for the shape of it:
+
+| snapshot | vs BM | Actions/turn | max Actions in a turn | deck (kingdom cards) |
+|---|---|---|---|---|
+| 78M | 80.6% | 1.02 | 3.1 | Lab 1.8, Remodel 1.5 |
+| 104M | 84.8% | 4.83 | 14.2 | Merchant 5.5, Market 4.3, Lab 4.2, Cellar 1.6 |
+| 131M | 87.8% | 3.97 | 12.4 | Merchant 4.7, Lab 3.9, Market 2.8, Cellar 1.8 |
+| 157M | 59.2% | 5.71 | 18.9 | Market 6.8, Merchant 5.8, Lab 5.1, Cellar 2.4 |
+| final | 45.6% | 5.55 | 18.8 | Market 6.6, Merchant 5.7, Lab 5.2, Cellar 2.7 |
+
+**The engine replicates, and it needs no special settings, just time.** Every run found the
+same Lab/Merchant/Cellar/Remodel (+Market) engine. Plain self-play with default settings got
+there too, about 80M steps later (its last checkpoint is still climbing). The pool and
+λ/entropy *speed it up*; they don't *cause* it.
+
+**Self-play is non-transitive.** After the engine appears, `et_long_s2` keeps optimizing for
+its own engine mirror:
+- Its final bot beats its own 131M snapshot **60%**, beats `et_long` **54.5%**, and beats the
+  reference engine **91.8%**.
+- But it beats plain Big Money only **~46–50%**, down from 88%.
+- Its decks get bigger (18.8 Actions in its biggest turn, 6–7 Markets) and it greens later.
+  Against another engine that's right; against BM, BM takes 4.5 Provinces first.
+
+This is rock-paper-scissors drift. The past-self pool doesn't stop it, because by 157M every
+snapshot in the pool is an engine too. Fixing it would mean keeping old, money-playing
+opponents in the mix (e.g. anchor BM games or a fixed league). That's the next lever.
+
+Other head-to-heads (1000 games):
+
+| matchup | win rate |
+|---|---|
+| `et_long_nopool` vs `et_long` | 43.0% |
+| `et_plain_long` vs `et_long` | 13.4% |
+| `et_long_nopool` vs reference engine | 78.3% |
+| `et_plain_long` vs reference engine | 76.6% |
+
+`et_plain_long`'s engine is still young: it wins 87.8% vs BM but only 13.4% vs the mature engine.
 
 ## 2026-12-05 — The other recommended kingdoms (self-play + pool + λ0.99 + ent 0.03, 50M steps)
 
