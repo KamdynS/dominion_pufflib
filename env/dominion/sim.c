@@ -2,23 +2,24 @@
 //   sim log   <seed> [p0] [p1]   print one full game
 //   sim match <games> [p0] [p1]  win rates, game lengths, speed
 // Kingdom: KINGDOM=0 (First Game, default) or KINGDOM=1 (Deck Top) env var.
-// Policies: bm (Big Money + Smithy), random
+// Policies: bm (Big Money + Smithy/Council Room), random, engine (reference Lab/Market engine)
 #include <stdlib.h>
 #include <time.h>
 #include "dominion.h"
 #include "bots.h"
 
-typedef enum { POL_BM, POL_RANDOM } Policy;
+typedef enum { POL_BM, POL_RANDOM, POL_ENGINE } Policy;
 
 static Policy parse_policy(const char* s) {
     if (!strcmp(s, "bm")) return POL_BM;
     if (!strcmp(s, "random")) return POL_RANDOM;
+    if (!strcmp(s, "engine")) return POL_ENGINE;
     fprintf(stderr, "unknown policy '%s' (bm, random)\n", s);
     exit(1);
 }
 
 static int act(const Game* g, Policy p, uint64_t* rng) {
-    return p == POL_BM ? bot_bm_smithy(g) : bot_random(g, rng);
+    return p == POL_BM ? bot_bm_smithy(g) : p == POL_ENGINE ? bot_engine(g) : bot_random(g, rng);
 }
 
 // Plays one game to completion. Returns # of decisions made.

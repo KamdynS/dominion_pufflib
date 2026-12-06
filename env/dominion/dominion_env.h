@@ -25,7 +25,7 @@
 #include "dominion.h"
 #include "bots.h"
 
-enum Opponent { OPP_BM_SMITHY = 0, OPP_RANDOM = 1, OPP_SELFPLAY = 2 };
+enum Opponent { OPP_BM_SMITHY = 0, OPP_RANDOM = 1, OPP_SELFPLAY = 2, OPP_ENGINE = 3 };
 enum { KINGDOM_RANDOM = -1 };  // pick a kingdom uniformly per game
 
 // RL action space: 0..NUM_CARDS-1 = "this card", DOM_PASS = pass/done.
@@ -238,7 +238,8 @@ static void write_all_obs(Dominion* env) {
 static void run_opponent(Dominion* env) {
     Game* g = &env->game;
     while (!g->game_over && !seat_is_agent(env, g->dec_player)) {
-        int a = env->game_opp == OPP_RANDOM ? bot_random(g, &env->bot_rng) : bot_bm_smithy(g);
+        int a = env->game_opp == OPP_RANDOM ? bot_random(g, &env->bot_rng)
+              : env->game_opp == OPP_ENGINE ? bot_engine(g) : bot_bm_smithy(g);
         game_step(g, a);
     }
 }

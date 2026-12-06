@@ -139,3 +139,36 @@ All: pure self-play from scratch, win/loss reward only. Evaluated vs BM + Counci
 - Exploring starts made it *worse* (39.6%): it learned "Festival money" (Festivals as Gold
   substitutes) from games that began with random action cards, which doesn't hold up.
 - Exploration, bigger network, and fading draw shaping all land within noise of the baseline.
+
+## 2026-12-05 — Past-self pool, positive control, reference engine
+
+**Past-self pool** (scripts/pool.py): half the envs put the learner against a frozen older
+snapshot (pool of 12, new snapshot every ~5M steps, recent-weighted); the snapshot's moves are
+excluded from training. **Engine Test kingdom** (custom positive control, no terminal draw):
+Cellar, Festival, Harbinger, Laboratory, Market, Merchant, Moneylender, Remodel, Sentry, Village.
+
+| run | kingdom | setup | vs Big Money | max act | buys |
+|---|---|---|---|---|---|
+| et_self | Engine Test | self-play | 64.2% (vs plain BM) | 1.9 | BM + 2 Labs |
+| et_pool | Engine Test | + pool | 65.3% | 2.0 | BM + 2 Markets |
+| dt_pool | Deck Top | + pool | 54.6% (vs BM+CR) | 1.0 | Bureaucrat/CR money |
+| dt_pool_lam_ent | Deck Top | + pool + λ0.99 + ent 0.03 | 55.6% | 1.6 | same + ~1 Lab |
+
+**Reference engine bot** (bots.h `bot_engine`, evaluation only — never trained against):
+Village + terminal draw + Lab, Market/Festival payload, Moneylender trashing; 7 parameters
+grid-searched against BM (scripts/tune_engine.sh). First version won 8%; after fixing a
+Province-timing bug and tuning, best results:
+
+| | First Game | Deck Top | Engine Test |
+|---|---|---|---|
+| engine bot vs BM | 28.7% | 38.0% | **64.4%** |
+| best self-play bot vs engine bot | — | 66.1% (dt_self_warm) | **45.9–46.9%** |
+
+- The tuned "engine" drifts toward money: best parameters buy Province at $8 always, Gold
+  early, up to 5 Silver. In Engine Test it plays ~0.75 Actions/turn — Labs and Markets as
+  better Silvers ("Lab/Market money"), not a chaining engine.
+- **Positive control result:** in Engine Test, that hand-tuned Lab/Market money beats the
+  self-play bots 53–54% head-to-head. Self-play found a slightly weaker member of the same
+  family — not a different strategy class.
+- Every strong strategy so far, learned or hand-written, is money plus a few good cards.
+  I could not hand-build a chaining engine that beats Big Money on these boards.

@@ -24,7 +24,7 @@ ap.add_argument("--vs", default=None, help="second model (plays seat 1)")
 ap.add_argument("--kingdom", type=int, default=0)
 ap.add_argument("--games", type=int, default=2000)
 ap.add_argument("--logs", type=int, default=3)
-ap.add_argument("--opponent", default="bm", choices=["bm", "random"])
+ap.add_argument("--opponent", default="bm", choices=["bm", "random", "engine"])
 ap.add_argument("--sample", action="store_true")
 ap.add_argument("--hidden", type=int, default=128)
 ap.add_argument("--layers", type=int, default=2)
@@ -38,9 +38,9 @@ def label(path):
 
 
 policies = [load_policy(a.model, a.hidden, a.layers), load_policy(a.vs, a.hidden, a.layers) if a.vs else None]
-opp_code = OPP_SELFPLAY if a.vs else (OPP_RANDOM if a.opponent == "random" else OPP_BM)
+opp_code = OPP_SELFPLAY if a.vs else {"bm": OPP_BM, "random": OPP_RANDOM, "engine": 3}[a.opponent]
 seat_names = [label(a.model).encode(),
-              (label(a.vs) if a.vs else ("Random" if a.opponent == "random" else "BigMoney")).encode()]
+              (label(a.vs) if a.vs else {"bm": "BigMoney", "random": "Random", "engine": "Engine"}[a.opponent]).encode()]
 if seat_names[0] == seat_names[1]:
     seat_names = [seat_names[0] + b"(A)", seat_names[1] + b"(B)"]
 
