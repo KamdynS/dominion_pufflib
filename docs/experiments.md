@@ -380,3 +380,25 @@ Starting from the generalist **didn't help**:
 So the generalist's knowledge from the other boards gives no head start toward the engine,
 and may slow it slightly (1 of 2 seeds vs 3 of 3). The generalist mostly just needs much more
 Engine Test practice than it got.
+
+## 2026-12-06 — First Game with BM anchors (3 seeds, 200M steps each)
+
+All three seeds converge on **Market + Militia money** (~2 Markets, ~1.6 Militias, a Remodel,
+Cellar or Moat), 61–66% vs BM+Smithy, ≤ 0.8 Actions/turn throughout. Early on (26M) they play
+Smithy-BM and then switch to Market/Militia, same as the earlier pure self-play run.
+No Village/Smithy engine.
+
+## Summary so far: where does self-play find engines?
+
+| kingdom | trashing available | what anchored self-play finds | engine? |
+|---|---|---|---|
+| First Game | Remodel only | Market + Militia money | no (3/3 seeds) |
+| Deck Top | Sentry, Moneylender | Bureaucrat + Council Room money | no (3/3 seeds, 10+ runs total) |
+| Engine Test | Moneylender, Remodel, Sentry (+Cellar) | lean Lab/Merchant engine, 97–99% vs BM | **yes (3/3 seeds, + 3/3 earlier runs)** |
+| Size Distortion / Sleight of Hand | — | Gardens rushes | n/a |
+| Improvements | — | Witch money | n/a |
+| Silver & Gold | — | Lab/Bandit money | no |
+
+On kingdoms where our hand-coded engine bot loses to BM (First Game, Deck Top), self-play
+plays money. On the kingdom where an engine is clearly better (Engine Test), self-play finds
+one every time, given ~80–100M steps.
