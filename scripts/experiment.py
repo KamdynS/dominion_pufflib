@@ -29,7 +29,9 @@ os.makedirs(out_dir, exist_ok=True)
 import pool as poolmod  # noqa: E402
 pool_frac, pool_kw = poolmod.from_env()
 if pool_frac > 0:
-    assert args["env"]["opponent"] == 2 and args["env"]["selfplay_bm_frac"] == 0, "pool needs pure selfplay envs"
+    # Anchor (BM) envs may overlap pool envs: their seat 1 is a PASS-only dummy, so the frozen
+    # opponent's action is ignored there (pool_win then also counts some games vs BM).
+    assert args["env"]["opponent"] == 2, "pool needs selfplay envs"
     p = poolmod.PoolPuffeRL.create_pufferl(args)
     p.setup_pool(pool_frac, **pool_kw)
 else:
