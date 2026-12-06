@@ -223,3 +223,22 @@ plain BM — a weak yardstick, so the *strategy* is the interesting part).
 Self-play rediscovered well-known strategies from scratch: Smithy-BM, Militia/Market money,
 Witch-BM (with Moat as a counter), Gardens rushes — and, given enough training, a thinning
 cantrip engine in the Engine Test kingdom.
+
+## 2026-12-05 — One generalist network for all 7 kingdoms
+
+`gen_all`: a random kingdom each game, pool + λ0.99 + ent 0.03, 200M steps total (~29M per
+kingdom), 12.5 min. Compared with each kingdom's specialist (300 games each, vs BM):
+
+| kingdom | generalist | specialist | generalist's strategy |
+|---|---|---|---|
+| First Game | 57.7% | 59.3% (b3_self_pure) | Militia + Market money (same as specialist) |
+| Deck Top | 54.0% | 60.3% (dt_long) | Bureaucrat + Lab + Sentry money |
+| Engine Test | 78.0% | 85.0% (et_long) | Lab/Sentry/Moneylender money — **no engine yet** |
+| Size Distortion | 98.3% | 94.7% | Gardens + Festival + Bureaucrat |
+| Sleight of Hand | 61.7% | 61.0% | Gardens + Militia + Festival |
+| Improvements | 94.0% | 93.3% | Witch + Market + Moat |
+| Silver & Gold | 84.7% | 87.3% | Lab/Bureaucrat/Merchant/Bandit money |
+
+The card-indexed network works as intended: one set of weights picks the right
+kingdom-specific plan (Witch-BM, Gardens, Militia/Market, …) and is within a few points of
+the specialists despite ~1/7 of the training per kingdom.
