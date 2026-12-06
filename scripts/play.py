@@ -22,7 +22,9 @@ sys.stdout.reconfigure(line_buffering=True)  # keep our prints in order with the
 
 ap = argparse.ArgumentParser()
 ap.add_argument("bot", help="path to a .pt model, or 'bm'")
-ap.add_argument("--kingdom", type=int, default=0, help="0 = First Game, 1 = Deck Top")
+ap.add_argument("--kingdom", type=int, default=0,
+                help="0 First Game, 1 Deck Top, 2 Engine Test, 3 Size Distortion, 4 Sleight of Hand, "
+                     "5 Improvements, 6 Silver & Gold")
 ap.add_argument("--seed", type=int, default=None)
 ap.add_argument("--show-bot", action="store_true")
 a = ap.parse_args()
@@ -55,6 +57,11 @@ PROMPTS = {
     "sentry_discard": "Sentry: discard one of the cards you're looking at (or pass)",
     "sentry_order": "Sentry: which card goes on TOP of your deck?",
     "vassal": "Vassal: play the discarded card (or pass)",
+    "chapel": "Chapel: trash a card (up to 4; pass to stop)",
+    "throne": "Throne Room: choose an Action to play twice (or pass)",
+    "library": "Library: set aside this Action card (pick it) or keep it (pass)",
+    "poacher": "Poacher: discard a card ({ctx} left to discard)",
+    "bandit": "Bandit: choose which revealed Treasure you trash",
 }
 GAIN_DECISIONS = ("buy", "mine_gain", "remodel_gain", "workshop", "artisan_gain")
 
@@ -85,9 +92,9 @@ def human_choice():
     print(f"     hand: {counts(lib.dom_hand)}")
     if dec == "buy":
         print(f"     in play: {counts(lib.dom_play)}")
-    if dec.startswith("sentry"):
+    if dec.startswith("sentry") or dec in ("library", "bandit"):
         looking = [CARD_NAMES[c] for c in (lib.dom_aside(h, 0), lib.dom_aside(h, 1)) if c >= 0]
-        print(f"     looking at (top first): {', '.join(looking)}")
+        print(f"     revealed / looking at: {', '.join(looking)}")
     if lib.dom_current(h) == 0:
         print(f"     ${lib.dom_coins(h)}  actions {lib.dom_actions(h)}  buys {lib.dom_buys(h)}")
     for k, o in enumerate(options):

@@ -189,7 +189,7 @@ static void write_obs(Dominion* env, int seat) {
         o[OBS_IN_KINGDOM + c] = 1.0f;
         o[OBS_OPP_PLAY + c] = Q->play[i] / 5.0f;
     }
-    if (g->cur == me)
+    if (g->aside_owner == me || g->aside_public)  // Sentry/Library: private; Bandit: public
         for (int k = 0; k < g->aside_n; k++) o[OBS_ASIDE + g->pile_card[g->aside[k]]] += 1.0f;
     if (P->known_top >= 1) o[OBS_MY_TOP1 + g->pile_card[P->deck[P->deck_n - 1]]] = 1.0f;
     if (P->known_top >= 2) o[OBS_MY_TOP2 + g->pile_card[P->deck[P->deck_n - 2]]] = 1.0f;

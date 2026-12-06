@@ -54,37 +54,38 @@ static const CardDef CARDS[NUM_CARDS] = {
     [PROVINCE]     = {"Province",     8, T_VICTORY,  0, 6, 1},
     [CURSE]        = {"Curse",        0, T_CURSE,    0, -1, 1},
     [ARTISAN]      = {"Artisan",      6, A, 0, 0, 1},
-    [BANDIT]       = {"Bandit",       5, A | T_ATTACK, 0, 0, 0},
+    [BANDIT]       = {"Bandit",       5, A | T_ATTACK, 0, 0, 1},
     [BUREAUCRAT]   = {"Bureaucrat",   4, A | T_ATTACK, 0, 0, 1},
     [CELLAR]       = {"Cellar",       2, A, 0, 0, 1},
-    [CHAPEL]       = {"Chapel",       2, A, 0, 0, 0},
+    [CHAPEL]       = {"Chapel",       2, A, 0, 0, 1},
     [COUNCIL_ROOM] = {"Council Room", 5, A, 0, 0, 1},
     [FESTIVAL]     = {"Festival",     5, A, 0, 0, 1},
-    [GARDENS]      = {"Gardens",      4, T_VICTORY, 0, 0, 0},
+    [GARDENS]      = {"Gardens",      4, T_VICTORY, 0, 0, 1},
     [HARBINGER]    = {"Harbinger",    3, A, 0, 0, 1},
     [LABORATORY]   = {"Laboratory",   5, A, 0, 0, 1},
-    [LIBRARY]      = {"Library",      5, A, 0, 0, 0},
+    [LIBRARY]      = {"Library",      5, A, 0, 0, 1},
     [MARKET]       = {"Market",       5, A, 0, 0, 1},
     [MERCHANT]     = {"Merchant",     3, A, 0, 0, 1},
     [MILITIA]      = {"Militia",      4, A | T_ATTACK, 0, 0, 1},
     [MINE]         = {"Mine",         5, A, 0, 0, 1},
     [MOAT]         = {"Moat",         2, A | T_REACTION, 0, 0, 1},
     [MONEYLENDER]  = {"Moneylender",  4, A, 0, 0, 1},
-    [POACHER]      = {"Poacher",      4, A, 0, 0, 0},
+    [POACHER]      = {"Poacher",      4, A, 0, 0, 1},
     [REMODEL]      = {"Remodel",      4, A, 0, 0, 1},
     [SENTRY]       = {"Sentry",       5, A, 0, 0, 1},
     [SMITHY]       = {"Smithy",       4, A, 0, 0, 1},
-    [THRONE_ROOM]  = {"Throne Room",  4, A, 0, 0, 0},
+    [THRONE_ROOM]  = {"Throne Room",  4, A, 0, 0, 1},
     [VASSAL]       = {"Vassal",       3, A, 0, 0, 1},
     [VILLAGE]      = {"Village",      3, A, 0, 0, 1},
-    [WITCH]        = {"Witch",        5, A | T_ATTACK, 0, 0, 0},
+    [WITCH]        = {"Witch",        5, A | T_ATTACK, 0, 0, 1},
     [WORKSHOP]     = {"Workshop",     3, A, 0, 0, 1},
 };
 #undef A
 
 // Recommended kingdoms (2nd edition). Pile order within a kingdom is fixed.
 typedef struct { const char* name; uint8_t cards[10]; } KingdomDef;
-enum { K_FIRST_GAME, K_DECK_TOP, K_ENGINE_TEST, NUM_KINGDOMS };
+enum { K_FIRST_GAME, K_DECK_TOP, K_ENGINE_TEST, K_SIZE_DISTORTION, K_SLEIGHT_OF_HAND,
+       K_IMPROVEMENTS, K_SILVER_GOLD, NUM_KINGDOMS };  // append only (config uses indices)
 static const KingdomDef KINGDOMS[NUM_KINGDOMS] = {
     [K_FIRST_GAME] = {"First Game", {CELLAR, MARKET, MERCHANT, MILITIA, MINE, MOAT, REMODEL, SMITHY, VILLAGE, WORKSHOP}},
     [K_DECK_TOP]   = {"Deck Top", {ARTISAN, BUREAUCRAT, COUNCIL_ROOM, FESTIVAL, HARBINGER, LABORATORY,
@@ -93,6 +94,15 @@ static const KingdomDef KINGDOMS[NUM_KINGDOMS] = {
     // is weak; Lab/Market/Festival + Copper trashing should win.
     [K_ENGINE_TEST] = {"Engine Test", {CELLAR, FESTIVAL, HARBINGER, LABORATORY, MARKET, MERCHANT,
                                        MONEYLENDER, REMODEL, SENTRY, VILLAGE}},
+    // The other 2nd-edition recommended sets (TODO: verify lists against the rulebook).
+    [K_SIZE_DISTORTION] = {"Size Distortion", {ARTISAN, BANDIT, BUREAUCRAT, CHAPEL, FESTIVAL, GARDENS,
+                                               SENTRY, THRONE_ROOM, WITCH, WORKSHOP}},
+    [K_SLEIGHT_OF_HAND] = {"Sleight of Hand", {CELLAR, COUNCIL_ROOM, FESTIVAL, GARDENS, LIBRARY, HARBINGER,
+                                               MILITIA, POACHER, SMITHY, THRONE_ROOM}},
+    [K_IMPROVEMENTS]    = {"Improvements", {ARTISAN, CELLAR, MARKET, MERCHANT, MINE, MOAT, MONEYLENDER,
+                                            POACHER, REMODEL, WITCH}},
+    [K_SILVER_GOLD]     = {"Silver & Gold", {BANDIT, BUREAUCRAT, CHAPEL, HARBINGER, LABORATORY, MERCHANT,
+                                             MINE, MONEYLENDER, THRONE_ROOM, VASSAL}},
 };
 #define KINGDOM_FIRST_GAME (KINGDOMS[K_FIRST_GAME].cards)
 #define KINGDOM_DECK_TOP (KINGDOMS[K_DECK_TOP].cards)
@@ -128,6 +138,11 @@ enum Decision {
     DEC_SENTRY_DISCARD,// discard a looked-at card, or PASS (-> put back)
     DEC_SENTRY_ORDER,  // choose which looked-at card goes on top
     DEC_VASSAL,        // play the discarded Action card, or PASS
+    DEC_CHAPEL,        // trash a card from hand (up to 4 total), or PASS
+    DEC_THRONE,        // choose an Action in hand to play twice, or PASS
+    DEC_LIBRARY,       // set aside the drawn Action card, or PASS (keep it)
+    DEC_POACHER,       // discard a card (ctx = how many still to discard)
+    DEC_BANDIT,        // (victim) choose which revealed non-Copper Treasure to trash
     NUM_DECISIONS
 };
 #define MAX_DECISIONS 32  // reserved size of the decision one-hot in the RL observation
@@ -137,6 +152,7 @@ static const char* DECISION_NAMES[NUM_DECISIONS] = {
     "mine_trash", "mine_gain", "remodel_trash", "remodel_gain", "workshop",
     "artisan_gain", "artisan_topdeck", "bureaucrat", "harbinger", "moneylender",
     "sentry_trash", "sentry_discard", "sentry_order", "vassal",
+    "chapel", "throne", "library", "poacher", "bandit",
 };
 
 typedef struct {
@@ -188,8 +204,13 @@ typedef struct {
     uint8_t ctx;          // decision context: max gain cost, or Cellar count
     int16_t actions, buys, coins;
     uint8_t merchants;    // Merchants played this turn
-    uint8_t aside[2];     // Sentry: cards being looked at (aside[0] was on top)
-    uint8_t aside_n;
+    uint8_t aside[2];     // cards being looked at / revealed (aside[0] was on top):
+    uint8_t aside_n;      //   Sentry (private), Bandit (public, victim's), Library (drawn Action)
+    uint8_t aside_owner;  // whose cards are in aside[]
+    uint8_t aside_public; // 1 = both players can see them
+    uint8_t setaside[NUM_PILES];  // Library: skipped Actions, discarded at the end
+    uint8_t replay[16];   // Throne Room: cards to resolve again (stack)
+    uint8_t replay_n;
     uint8_t vassal_card;  // Vassal: the discarded Action card that may be played
 
     // Result
@@ -236,8 +257,11 @@ static inline int is_action(const Game* g, int pile) { return g->types[pile] & T
 static inline int is_treasure(const Game* g, int pile) { return g->types[pile] & T_TREASURE; }
 
 static inline int player_vp(const Game* g, int pl) {
+    const Player* P = &g->p[pl];
     int vp = 0;
-    for (int i = 0; i < NUM_PILES; i++) vp += g->p[pl].owned[i] * g->vp_val[i];
+    for (int i = 0; i < NUM_PILES; i++) vp += P->owned[i] * g->vp_val[i];
+    int gardens = g->pile_of[GARDENS];
+    if (gardens >= 0) vp += P->owned[gardens] * (P->owned_n / 10);
     return vp;
 }
 
@@ -376,8 +400,19 @@ static int any_gainable(const Game* g, int max_cost, int treasure_only) {
 // ---------------------------------------------------------------------------
 static void start_turn(Game* g);
 
+static void resolve_card(Game* g, int c);
+
 static void goto_action_phase(Game* g) {
     g->dec_player = g->cur;
+    if (g->replay_n) {  // Throne Room: resolve the card a second time
+        int c = g->replay[--g->replay_n];
+        Player* P = &g->p[g->cur];
+        P->stats.actions_played++;
+        P->stats.turn_actions++;
+        LOG(g, "  %s plays %s again", g->names[g->cur], pile_name(g, c));
+        resolve_card(g, c);
+        return;
+    }
     if (g->actions > 0) {
         const Player* P = &g->p[g->cur];
         for (int i = NUM_BASE_PILES; i < NUM_PILES; i++) {
@@ -456,6 +491,7 @@ static void start_turn(Game* g) {
     g->coins = 0;
     g->merchants = 0;
     g->ctx = 0;
+    g->replay_n = 0;
     const Player* P = &g->p[g->cur];
     if (g->log) {
         fprintf(g->log, "\n--- %s turn %d  [VP %d-%d, Provinces left %d] ---\n  hand: ",
@@ -475,6 +511,8 @@ static inline void set_dec(Game* g, int dec, int player) {
 
 static void sentry_put_back(Game* g);
 static void artisan_topdeck(Game* g);
+static void library_continue(Game* g);
+static void bandit_finish(Game* g);
 
 // Resolve the effect of Action card c (already moved into play).
 static void resolve_card(Game* g, int c) {
@@ -578,6 +616,8 @@ static void resolve_card(Game* g, int c) {
         P->stats.cards_drawn_actions += drawn;
         P->stats.turn_drawn += drawn;
         g->aside_n = 0;
+        g->aside_owner = (uint8_t)me;
+        g->aside_public = 0;
         for (int k = 0; k < 2; k++) {
             int t = take_top(g, me);
             if (t < 0) break;
@@ -593,6 +633,70 @@ static void resolve_card(Game* g, int c) {
         goto_action_phase(g);
         return;
     }
+    // --- rest of the base set ---
+    case CHAPEL:
+        LOG(g, "\n");
+        g->ctx = 0;
+        if (P->hand_n > 0) { set_dec(g, DEC_CHAPEL, me); return; }
+        break;
+    case WITCH: {
+        LOG(g, ", draws:"); drawn = draw(g, me, 2); LOG(g, "\n");
+        int curse = g->pile_of[CURSE];
+        if (!attack_blocked(g, opp) && g->supply[curse]) {
+            gain(g, opp, curse, TO_DISCARD);
+            LOG(g, "  %s gains a Curse\n", g->names[opp]);
+        }
+        break;
+    }
+    case THRONE_ROOM:
+        LOG(g, "\n");
+        if (hand_has(g, P, T_ACTION)) { set_dec(g, DEC_THRONE, me); return; }
+        break;
+    case POACHER: {
+        LOG(g, ", draws:"); drawn = draw(g, me, 1); LOG(g, "\n");
+        g->actions += 1; g->coins += 1;
+        int n = empty_piles(g);
+        if (n > P->hand_n) n = P->hand_n;
+        if (n > 0) {
+            P->stats.cards_drawn_actions += drawn;
+            P->stats.turn_drawn += drawn;
+            g->ctx = (uint8_t)n;
+            set_dec(g, DEC_POACHER, me);
+            return;
+        }
+        break;
+    }
+    case LIBRARY:
+        LOG(g, "\n");
+        library_continue(g);
+        return;
+    case BANDIT: {
+        LOG(g, "\n");
+        int gold = g->pile_of[GOLD];
+        if (g->supply[gold]) { gain(g, me, gold, TO_DISCARD); LOG(g, "  %s gains a Gold\n", g->names[me]); }
+        if (attack_blocked(g, opp)) break;
+        g->aside_n = 0;
+        g->aside_owner = (uint8_t)opp;
+        g->aside_public = 1;
+        for (int k = 0; k < 2; k++) {
+            int t = take_top(g, opp);
+            if (t < 0) break;
+            g->aside[g->aside_n++] = (uint8_t)t;
+        }
+        if (g->log) {
+            fprintf(g->log, "  %s reveals", g->names[opp]);
+            for (int k = 0; k < g->aside_n; k++) fprintf(g->log, " %s", pile_name(g, g->aside[k]));
+            fprintf(g->log, "\n");
+        }
+        for (int k = 0; k < g->aside_n; k++) {
+            int t = g->aside[k];
+            if (is_treasure(g, t) && g->pile_card[t] != COPPER) { set_dec(g, DEC_BANDIT, opp); return; }
+        }
+        bandit_finish(g);
+        return;
+    }
+    case GARDENS:
+        break;
     case VASSAL: {
         g->coins += 2;
         LOG(g, ", discards top card:");
@@ -636,6 +740,42 @@ static void play_from_discard(Game* g, int c) {
     P->stats.turn_actions++;
     LOG(g, "  %s plays %s (Vassal)", g->names[g->cur], pile_name(g, c));
     resolve_card(g, c);
+}
+
+// Library: draw until 7 in hand, offering to skip each Action card drawn.
+static void library_continue(Game* g) {
+    Player* P = &g->p[g->cur];
+    while (P->hand_n < 7) {
+        int c = take_top(g, g->cur);
+        if (c < 0) break;
+        if (is_action(g, c)) {
+            g->aside[0] = (uint8_t)c;
+            g->aside_n = 1;
+            g->aside_owner = g->cur;
+            g->aside_public = 0;
+            set_dec(g, DEC_LIBRARY, g->cur);
+            return;
+        }
+        P->hand[c]++; P->hand_n++;
+        P->stats.cards_drawn_actions++;
+        P->stats.turn_drawn++;
+        if (g->log_hide >> g->cur & 1) LOG(g, "  %s draws a card\n", g->names[g->cur]);
+        else LOG(g, "  %s draws %s\n", g->names[g->cur], pile_name(g, c));
+    }
+    for (int i = 0; i < NUM_PILES; i++) {
+        P->discard[i] += g->setaside[i];
+        P->discard_n += g->setaside[i];
+        g->setaside[i] = 0;
+    }
+    goto_action_phase(g);
+}
+
+// Bandit: victim discards whatever is left of the revealed cards.
+static void bandit_finish(Game* g) {
+    Player* V = &g->p[g->aside_owner];
+    for (int k = 0; k < g->aside_n; k++) { V->discard[g->aside[k]]++; V->discard_n++; }
+    g->aside_n = 0;
+    goto_action_phase(g);
 }
 
 static void artisan_topdeck(Game* g) {
@@ -729,6 +869,26 @@ static int game_legal(const Game* g, uint8_t* mask) {
     case DEC_VASSAL:
         mask[ACT_PASS] = 1; n = 1;
         if (P->discard[g->vassal_card]) { mask[g->vassal_card] = 1; n++; }
+        break;
+    case DEC_CHAPEL:
+        mask[ACT_PASS] = 1; n = 1;
+        for (int i = 0; i < NUM_PILES; i++) if (P->hand[i]) { mask[i] = 1; n++; }
+        break;
+    case DEC_THRONE:
+        mask[ACT_PASS] = 1; n = 1;
+        for (int i = 0; i < NUM_PILES; i++) if (P->hand[i] && is_action(g, i)) { mask[i] = 1; n++; }
+        break;
+    case DEC_LIBRARY:
+        mask[ACT_PASS] = 1; mask[g->aside[0]] = 1; n = 2;
+        break;
+    case DEC_POACHER:
+        for (int i = 0; i < NUM_PILES; i++) if (P->hand[i]) { mask[i] = 1; n++; }
+        break;
+    case DEC_BANDIT:
+        for (int k = 0; k < g->aside_n; k++) {
+            int t = g->aside[k];
+            if (is_treasure(g, t) && g->pile_card[t] != COPPER && !mask[t]) { mask[t] = 1; n++; }
+        }
         break;
     default:
         break;
@@ -865,6 +1025,49 @@ static void game_apply(Game* g, int a) {
     case DEC_VASSAL:
         if (a == ACT_PASS) goto_action_phase(g);
         else play_from_discard(g, a);
+        break;
+    case DEC_CHAPEL:
+        if (a == ACT_PASS) { goto_action_phase(g); break; }
+        trash_from_hand(g, P, a);
+        LOG(g, "  %s trashes %s\n", who, pile_name(g, a));
+        if (++g->ctx >= 4 || P->hand_n == 0) goto_action_phase(g);
+        break;
+    case DEC_THRONE:
+        if (a == ACT_PASS) { goto_action_phase(g); break; }
+        P->hand[a]--; P->hand_n--;
+        P->play[a]++;
+        P->stats.actions_played++;
+        P->stats.turn_actions++;
+        g->replay[g->replay_n++] = (uint8_t)a;
+        LOG(g, "  %s plays %s (Throne Room)", who, pile_name(g, a));
+        resolve_card(g, a);
+        break;
+    case DEC_LIBRARY: {
+        int c = g->aside[0];
+        g->aside_n = 0;
+        if (a == ACT_PASS) {
+            P->hand[c]++; P->hand_n++;
+            P->stats.cards_drawn_actions++;
+            P->stats.turn_drawn++;
+            LOG(g, "  %s keeps %s\n", who, pile_name(g, c));
+        } else {
+            g->setaside[c]++;
+            LOG(g, "  %s sets aside %s\n", who, pile_name(g, c));
+        }
+        library_continue(g);
+        break;
+    }
+    case DEC_POACHER:
+        hand_to_discard(P, a);
+        LOG(g, "  %s discards %s\n", who, pile_name(g, a));
+        if (--g->ctx == 0 || P->hand_n == 0) { g->ctx = 0; goto_action_phase(g); }
+        break;
+    case DEC_BANDIT:
+        aside_remove(g, a);
+        P->owned[a]--; P->owned_n--;
+        g->trash[a]++;
+        LOG(g, "  %s trashes %s\n", who, pile_name(g, a));
+        bandit_finish(g);
         break;
     default:
         break;

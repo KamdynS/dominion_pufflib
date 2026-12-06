@@ -563,6 +563,178 @@ static void test_bm_council_room(void) {
 }
 
 // ---------------------------------------------------------------------------
+// Rest of the base set. These scenarios use CardIds (converted to piles), so
+// they work in any kingdom: scenario_c() / stepc() / H() below.
+#define T_PASS (-2)
+static int conv_buf[3][32];
+static const int* conv(Game* g, int which, const int* cards) {
+    if (!cards) return NULL;
+    int n = 0;
+    for (; cards[n] != END; n++) conv_buf[which][n] = g->pile_of[cards[n]];
+    conv_buf[which][n] = END;
+    return conv_buf[which];
+}
+static void scenario_c(Game* g, int kingdom, const int* hand, const int* deck, const int* opp_hand) {
+    Game tmp = {0};
+    game_init(&tmp, KINGDOMS[kingdom].cards, 1);  // just for the card -> pile mapping
+    scenario_k(g, KINGDOMS[kingdom].cards, 0, conv(&tmp, 0, hand), conv(&tmp, 1, deck), conv(&tmp, 2, opp_hand));
+}
+static int stepc(Game* g, int card) { return step(g, card == T_PASS ? ACT_PASS : g->pile_of[card]); }
+static int H(const Game* g, int pl, int card) { return g->p[pl].hand[g->pile_of[card]]; }  // count in hand
+#define C(...) ((int[]){__VA_ARGS__, END})
+
+static void test_chapel(void) {
+    Game g = {0};
+    scenario_c(&g, K_SIZE_DISTORTION, C(CHAPEL, COPPER, COPPER, ESTATE, ESTATE), NULL, NULL);
+    stepc(&g, CHAPEL);
+    CHECK(g.dec == DEC_CHAPEL);
+    stepc(&g, ESTATE); stepc(&g, ESTATE); stepc(&g, COPPER);
+    CHECK(g.dec == DEC_CHAPEL && g.trash[ESTATE] == 2 && g.trash[COPPER] == 1);
+    stepc(&g, COPPER);                       // 4th card: Chapel is done
+    CHECK(g.dec == DEC_BUY && g.p[0].hand_n == 0 && g.p[0].owned_n == 1 && g.coins == 0);  // Chapel left
+
+    scenario_c(&g, K_SIZE_DISTORTION, C(CHAPEL, COPPER, COPPER, ESTATE, ESTATE), NULL, NULL);
+    stepc(&g, CHAPEL);
+    stepc(&g, ESTATE);
+    stepc(&g, T_PASS);                       // "up to" 4
+    CHECK(g.dec == DEC_BUY && g.trash[ESTATE] == 1 && g.coins == 2);
+}
+
+static void test_witch(void) {
+    Game g = {0};
+    scenario_c(&g, K_SIZE_DISTORTION, C(WITCH, COPPER, COPPER, COPPER, ESTATE), C(COPPER, SILVER), NULL);
+    stepc(&g, WITCH);
+    CHECK(g.p[1].owned[CURSE] == 1 && g.p[1].discard[CURSE] == 1 && g.supply[CURSE] == 9);
+    CHECK(player_vp(&g, 1) == -1);
+    CHECK(g.dec == DEC_BUY && g.coins == 3 + 1 + 2);
+
+    // Moat blocks it (Improvements has Witch + Moat).
+    scenario_c(&g, K_IMPROVEMENTS, C(WITCH, COPPER, COPPER, COPPER, ESTATE), NULL,
+               C(MOAT, COPPER, COPPER, COPPER, COPPER));
+    stepc(&g, WITCH);
+    CHECK(g.p[1].owned[CURSE] == 0);
+
+    // No Curses left: nothing to gain.
+    scenario_c(&g, K_SIZE_DISTORTION, C(WITCH, COPPER, COPPER, COPPER, ESTATE), NULL, NULL);
+    g.supply[CURSE] = 0;
+    stepc(&g, WITCH);
+    CHECK(g.p[1].owned[CURSE] == 0);
+}
+
+static void test_gardens(void) {
+    Game g = {0};
+    scenario_c(&g, K_SIZE_DISTORTION, C(COPPER), NULL, NULL);
+    CHECK(g.supply[g.pile_of[GARDENS]] == 8);  // Victory kingdom pile: 8 in 2 players
+    Player* P = &g.p[0];
+    int gp = g.pile_of[GARDENS];
+    P->owned[gp] = 2; P->owned_n = 29;        // 2 Gardens x floor(29/10)
+    P->owned[ESTATE] = 0;
+    CHECK(player_vp(&g, 0) == 2 * 2);
+    P->owned_n = 30;
+    CHECK(player_vp(&g, 0) == 2 * 3);
+}
+
+static void test_poacher(void) {
+    Game g = {0};
+    scenario_c(&g, K_IMPROVEMENTS, C(POACHER, COPPER, COPPER, ESTATE, ESTATE), C(SILVER), NULL);
+    stepc(&g, POACHER);                      // no empty piles: no discard
+    CHECK(g.dec == DEC_BUY && g.coins == 1 + 2 + 2);
+
+    scenario_c(&g, K_IMPROVEMENTS, C(POACHER, COPPER, COPPER, ESTATE, ESTATE), C(SILVER), NULL);
+    g.supply[g.pile_of[MOAT]] = 0;
+    g.supply[CURSE] = 0;                     // 2 empty piles -> discard 2
+    stepc(&g, POACHER);
+    CHECK(g.dec == DEC_POACHER && g.ctx == 2 && g.actions == 1);
+    stepc(&g, ESTATE);
+    CHECK(g.dec == DEC_POACHER && g.ctx == 1);
+    stepc(&g, ESTATE);
+    CHECK(g.dec == DEC_BUY && g.p[0].discard[ESTATE] == 2 && g.coins == 1 + 2 + 2);
+}
+
+static void test_bandit(void) {
+    Game g = {0};
+    uint8_t mask[NUM_ACTIONS];
+    scenario_c(&g, K_SILVER_GOLD, C(BANDIT, COPPER, COPPER, COPPER, ESTATE), NULL, NULL);
+    set_player(&g, 1, (int[]){COPPER, COPPER, COPPER, COPPER, COPPER, END},
+               (int[]){GOLD, SILVER, COPPER, END}, NULL);
+    stepc(&g, BANDIT);
+    CHECK(g.p[0].owned[GOLD] == 1 && g.supply[GOLD] == 29);
+    CHECK(g.dec == DEC_BANDIT && g.dec_player == 1 && g.aside_public);
+    game_legal(&g, mask);
+    CHECK(mask[GOLD] && mask[SILVER] && !mask[COPPER] && !mask[ACT_PASS]);
+    stepc(&g, SILVER);                       // victim picks which one to lose
+    CHECK(g.trash[SILVER] == 1 && g.p[1].owned[SILVER] == 0 && g.p[1].discard[GOLD] == 1);
+    CHECK(g.p[1].deck_n == 1 && g.dec == DEC_BUY && g.dec_player == 0);
+
+    // Only Coppers revealed: both discarded, nothing trashed.
+    scenario_c(&g, K_SILVER_GOLD, C(BANDIT, COPPER, COPPER, COPPER, ESTATE), NULL, NULL);
+    set_player(&g, 1, (int[]){COPPER, COPPER, COPPER, COPPER, COPPER, END},
+               (int[]){COPPER, ESTATE, END}, NULL);
+    stepc(&g, BANDIT);
+    CHECK(g.trash[COPPER] == 0 && g.p[1].discard[COPPER] == 1 && g.p[1].discard[ESTATE] == 1);
+    CHECK(g.dec == DEC_BUY);
+}
+
+static void test_library(void) {
+    Game g = {0};
+    // Hand of 4 after playing Library: draw to 7, skipping the Smithy, keeping the Festival.
+    scenario_c(&g, K_SLEIGHT_OF_HAND, C(LIBRARY, COPPER, COPPER, ESTATE, ESTATE),
+               C(SILVER, SMITHY, FESTIVAL, GOLD, COPPER), NULL);
+    stepc(&g, LIBRARY);
+    CHECK(H(&g, 0, SILVER) == 1 && g.dec == DEC_LIBRARY && g.aside[0] == g.pile_of[SMITHY]);
+    stepc(&g, SMITHY);                       // set it aside
+    CHECK(g.dec == DEC_LIBRARY && g.aside[0] == g.pile_of[FESTIVAL]);
+    stepc(&g, T_PASS);                       // keep the Festival
+    // Hand reached 7 (C C E E + Silver, Festival, Gold); Library is terminal, so straight to Buy.
+    CHECK(g.dec == DEC_BUY && g.coins == 1 + 1 + 2 + 3);
+    CHECK(H(&g, 0, FESTIVAL) == 1 && H(&g, 0, ESTATE) == 2);
+    CHECK(g.p[0].discard[g.pile_of[SMITHY]] == 1);          // skipped card discarded at the end
+    CHECK(g.p[0].deck_n == 1);                               // the last Copper stays on the deck
+}
+
+static void test_throne_room(void) {
+    Game g = {0};
+    // Throne Room a Smithy: draw 6.
+    scenario_c(&g, K_SLEIGHT_OF_HAND, C(THRONE_ROOM, SMITHY, ESTATE, ESTATE, ESTATE),
+               C(COPPER, COPPER, COPPER, COPPER, COPPER, COPPER, GOLD), NULL);
+    stepc(&g, THRONE_ROOM);
+    CHECK(g.dec == DEC_THRONE);
+    stepc(&g, SMITHY);
+    CHECK(g.dec == DEC_BUY && g.coins == 6 && g.p[0].deck_n == 1);
+    CHECK(g.p[0].stats.turn_actions == 3);   // Throne Room + Smithy twice
+
+    // Throne Room a Festival: +4 Actions, +2 Buys, +$4.
+    scenario_c(&g, K_SLEIGHT_OF_HAND, C(THRONE_ROOM, FESTIVAL, ESTATE, ESTATE, ESTATE), NULL, NULL);
+    stepc(&g, THRONE_ROOM);
+    stepc(&g, FESTIVAL);
+    CHECK(g.dec == DEC_BUY && g.buys == 3 && g.coins == 4);
+
+    // Throne Room a Throne Room: play two more Actions twice each.
+    scenario_c(&g, K_SLEIGHT_OF_HAND, C(THRONE_ROOM, THRONE_ROOM, FESTIVAL, POACHER, ESTATE),
+               C(COPPER, COPPER, COPPER), NULL);
+    stepc(&g, THRONE_ROOM);
+    stepc(&g, THRONE_ROOM);                  // 2nd Throne Room, played twice
+    CHECK(g.dec == DEC_THRONE);
+    stepc(&g, FESTIVAL);                     // Festival x2
+    CHECK(g.dec == DEC_THRONE && g.coins == 4);  // 2nd TR play: choose again
+    stepc(&g, POACHER);                      // Poacher x2: +2 Cards, +2 Actions, +$2
+    CHECK(g.coins >= 6 && g.p[0].stats.turn_actions == 7);
+    CHECK(g.dec == DEC_BUY && g.coins == 6 + 2 && g.buys == 3);  // + 2 Coppers drawn
+
+    // "You may": pass.
+    scenario_c(&g, K_SLEIGHT_OF_HAND, C(THRONE_ROOM, SMITHY, ESTATE, ESTATE, ESTATE), NULL, NULL);
+    stepc(&g, THRONE_ROOM);
+    stepc(&g, T_PASS);
+    CHECK(g.dec == DEC_BUY && H(&g, 0, SMITHY) == 1);
+
+    // Throne Room a Militia: opponent discards once (already at 3 the second time), +$4.
+    scenario_c(&g, K_SLEIGHT_OF_HAND, C(THRONE_ROOM, MILITIA, ESTATE, ESTATE, ESTATE), NULL, NULL);
+    stepc(&g, THRONE_ROOM);
+    stepc(&g, MILITIA);                      // victim: 5 Coppers -> forced, auto-resolved
+    CHECK(g.p[1].hand_n == 3 && g.dec == DEC_BUY && g.coins == 4);
+}
+
+// ---------------------------------------------------------------------------
 // Fuzzing: card conservation and bookkeeping after every single step.
 static int invariants_ok(const Game* g, const int* totals) {
     for (int i = 0; i < NUM_PILES; i++) {
@@ -570,7 +742,8 @@ static int invariants_ok(const Game* g, const int* totals) {
         for (int p = 0; p < 2; p++) {
             const Player* P = &g->p[p];
             int zones = P->deck_counts[i] + P->hand[i] + P->discard[i] + P->play[i];
-            for (int k = 0; k < g->aside_n; k++) zones += p == g->cur && g->aside[k] == i;
+            for (int k = 0; k < g->aside_n; k++) zones += p == g->aside_owner && g->aside[k] == i;
+            if (p == g->cur) zones += g->setaside[i];
             if (zones != P->owned[i]) return 0;
             n += zones;
         }
@@ -636,6 +809,13 @@ int main(void) {
     test_artisan();
     test_sentry();
     test_bm_council_room();
+    test_chapel();
+    test_witch();
+    test_gardens();
+    test_poacher();
+    test_bandit();
+    test_library();
+    test_throne_room();
     for (int k = 0; k < NUM_KINGDOMS; k++) {
         fuzz(k, 20000, 0, 0);
         fuzz(k, 20000, 0, 1);

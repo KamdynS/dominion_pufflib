@@ -61,6 +61,33 @@ Clarifications:
 - Knowledge: you know any card you put on your deck (Artisan, Harbinger, Sentry). Cards put
   on a deck by Bureaucrat (the Silver, the victim's Victory card) are public.
 
+## Rest of the base set — ⚠️ text written from memory, NOT yet verified by Kamdyn
+
+| Card | Cost | Type | Text |
+|---|---|---|---|
+| Chapel | $2 | Action | Trash up to 4 cards from your hand. |
+| Gardens | $4 | Victory | Worth 1 VP per 10 cards you have (round down). |
+| Poacher | $4 | Action | +1 Card, +1 Action, +$1. Discard a card per empty Supply pile. |
+| Throne Room | $4 | Action | You may play an Action card from your hand twice. |
+| Bandit | $5 | Action–Attack | Gain a Gold. Each other player reveals the top 2 cards of their deck, trashes a revealed Treasure other than Copper, and discards the rest. |
+| Library | $5 | Action | Draw until you have 7 cards in hand, skipping any Action cards you choose to; set those aside, discarding them afterwards. |
+| Witch | $5 | Action–Attack | +2 Cards. Each other player gains a Curse. |
+
+Clarifications: Chapel is one decision per card (pass to stop). Throne Room on Throne Room
+plays two more Actions twice each. Bandit's victim chooses which non-Copper Treasure to trash
+if there are two different ones. Library offers each Action drawn, one at a time. Gardens
+pile has 8 cards in 2 players.
+
+## Other kingdoms — ⚠️ recommended-set lists written from memory, NOT yet verified
+
+| # | Kingdom | Cards |
+|---|---|---|
+| 2 | Engine Test (custom positive control) | Cellar, Festival, Harbinger, Laboratory, Market, Merchant, Moneylender, Remodel, Sentry, Village |
+| 3 | Size Distortion | Artisan, Bandit, Bureaucrat, Chapel, Festival, Gardens, Sentry, Throne Room, Witch, Workshop |
+| 4 | Sleight of Hand | Cellar, Council Room, Festival, Gardens, Library, Harbinger, Militia, Poacher, Smithy, Throne Room |
+| 5 | Improvements | Artisan, Cellar, Market, Merchant, Mine, Moat, Moneylender, Poacher, Remodel, Witch |
+| 6 | Silver & Gold | Bandit, Bureaucrat, Chapel, Harbinger, Laboratory, Merchant, Mine, Moneylender, Throne Room, Vassal |
+
 ## Opponent: Big Money + Smithy
 
 `$` = coins after playing all Treasures. `P` = Provinces left in the Supply.
@@ -108,3 +135,8 @@ are masked. The engine internally uses Supply pile numbers.
 | sentry_trash / sentry_discard | current | a looked-at card, or pass |
 | sentry_order | current | which looked-at card goes on top |
 | vassal | current | play the discarded Action, or pass |
+| chapel | current | card in hand to trash (up to 4), or pass |
+| throne | current | Action in hand to play twice, or pass |
+| library | current | the drawn Action: set it aside, or pass (keep) |
+| poacher | current | card in hand to discard (repeats per empty pile) |
+| bandit | victim | which revealed non-Copper Treasure to trash |
