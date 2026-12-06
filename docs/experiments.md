@@ -286,3 +286,46 @@ kingdom), 12.5 min. Compared with each kingdom's specialist (300 games each, vs 
 The card-indexed network works as intended: one set of weights picks the right
 kingdom-specific plan (Witch-BM, Gardens, Militia/Market, …) and is within a few points of
 the specialists despite ~1/7 of the training per kingdom.
+
+## 2026-12-06 — Fixing the drift: Big Money "anchor" games during self-play
+
+Same recipe as `et_long` (pool + λ0.99 + ent 0.03, 200M steps), but 20% of envs play the
+Big Money bot instead of self-play (`--env.selfplay-bm-frac 0.2`). Three seeds, ~38 min.
+
+| run | engine appears | final vs BM | final vs ref. engine | Actions/turn | biggest turn | deck (kingdom) |
+|---|---|---|---|---|---|---|
+| `et_anchor_s0` | ~78M | 98.8% | 94.7% | 6.3 | 19.3 | Merchant 9.2, Lab 4.8, Market 3.4, Cellar, Sentry |
+| `et_anchor_s7` | ~78M | 99.2% | 92.2% | 3.4 | 8.7 | Merchant 3.5, Lab 2.6, Remodel 1.1, Sentry, Cellar |
+| `et_anchor_s11` | ~78M | 99.6% | 96.7% | 4.6 | 13.5 | Merchant 5.0, Lab 4.5, Market 1.6, Remodel, Cellar |
+
+**Anchors fix the drift and don't stop the engine.** All three seeds built an engine, earlier
+than without anchors (by 78M, vs 78–104M), and none lost ground vs BM.
+
+Head-to-head (1000 games):
+
+| | vs `et_long` | vs `et_long_s2` (drifted) | vs anchor s0 | vs anchor s11 |
+|---|---|---|---|---|
+| anchor s7 | **59.3%** | **54.9%** | **79.9%** | **68.3%** |
+| anchor s11 | 52.4% | 51.7% | 61.4% | — |
+| anchor s0 | 35.9% | 41.0% | — | — |
+
+The best bot (`et_anchor_s7`) runs the *leanest* engine: ~3 Actions/turn, almost no Markets,
+first Province on turn ~10. Bigger engines (s0, the drifted s2) lose to it.
+
+### When do engines start greening vs BM? (`scripts/timing.py`, 500 games vs BM)
+
+| bot | vs BM | bot's 1st Province | BM's 1st Province | +Buy cards at 1st Province | bot Provinces/game | Provinces bought in 2–3-Province turns | game length |
+|---|---|---|---|---|---|---|---|
+| `et_long_s2` 131M | 86.0% | turn 12.2 | turn 8.8 | 2.5 | 4.8 | 47% | 17.4 |
+| `et_long_s2` final (drifted) | 49.8% | **turn 14.3** | turn 8.7 | 6.6 | **3.3** | 52% | **20.3** |
+| `et_anchor_s0` | 98.8% | turn 12.9 | turn 8.7 | 3.3 | 4.8 | 47% | 16.2 |
+| `et_anchor_s7` | 97.4% | **turn 10.4** | turn 8.8 | 0.3 | **5.8** | 49% | 14.4 |
+
+- Every engine starts Provinces 2–5 turns after BM. It catches up through **double-Province
+  turns** (about half its Provinces), funded by Markets or by **Merchant + Silver** (each
+  Merchant gives +$1 on the first Silver; anchor s0 runs 9 Merchants with 2–3 Silvers).
+- The drifted bot does buy +Buy (6.6 Markets) and can close. It just **starts 2 turns later**,
+  buys **Duchies instead of Provinces** (2.4 Duchies, 3.3 Provinces), and the game drags to
+  turn 20. By then BM has 4.5 Provinces and ~38 VP.
+- Strategy takeaway for this kingdom: build a lean Lab/Merchant engine, thin with Remodel or
+  Moneylender, and start Provinces around turn 10. A bigger engine loses to a faster one.
