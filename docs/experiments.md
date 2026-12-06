@@ -364,3 +364,19 @@ On money boards it matches or beats the specialists.
 
 Hypothesis: the shared network's money habits, reinforced on 6 money boards, keep pulling the
 Engine Test policy back. Test: fine-tune it on Engine Test alone (next).
+
+### Fine-tuning the generalist on Engine Test (2 seeds, 150M steps, same anchored recipe)
+
+| run | engine appears | final vs BM | Actions/turn | biggest turn | vs best engine bot (`et_anchor_s7`) |
+|---|---|---|---|---|---|
+| `gen_ft_s0` | ~78M | 93.6% | 3.4 | 9.2 | 20.5% |
+| `gen_ft_s7` | partial (Merchant 1.9) | 85.4% | 1.5 | 4.6 | 9.3% |
+
+Starting from the generalist **didn't help**:
+- One seed found the engine at the same time as from-scratch runs (~78M steps).
+- The other only got halfway in 150M steps.
+- Neither caught up with the from-scratch engine bots head-to-head.
+
+So the generalist's knowledge from the other boards gives no head start toward the engine,
+and may slow it slightly (1 of 2 seeds vs 3 of 3). The generalist mostly just needs much more
+Engine Test practice than it got.
