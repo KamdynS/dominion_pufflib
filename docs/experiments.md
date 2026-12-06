@@ -341,3 +341,26 @@ That's now 10+ Deck Top runs across every setup we have (pool, λ, entropy, bigg
 there (38%). Likely conclusion: with no strong trasher (only Sentry/Moneylender) and with
 Council Room/Bureaucrat money this good, Deck Top is a money board. In Engine Test the same
 training finds an engine every time.
+
+## 2026-12-06 — Generalist with anchors, 600M steps (~85M per kingdom)
+
+`gen_anchor`: random kingdom per game, pool + 20% BM anchors + λ0.99 + ent 0.03, 600M steps,
+62 min. Final bot (500 games per kingdom, vs BM):
+
+| kingdom | generalist (anchors, 600M) | earlier generalist (200M) | specialist | strategy |
+|---|---|---|---|---|
+| First Game | **63.4%** | 57.7% | 59.3% | Market + Militia money |
+| Deck Top | 57.6% | 54.0% | 60.3% | Bureaucrat + Council Room money |
+| Engine Test | 69.7% | 78.0% | **98–99% (anchored engine)** | Lab + Moneylender money, **no engine** |
+| Size Distortion | 98.8% | 98.3% | 94.7% | Gardens + Bureaucrat + Chapel + Witch |
+| Sleight of Hand | **77.6%** | 61.7% | 61.0% | Gardens + Festival + Militia |
+| Improvements | 96.2% | 94.0% | 93.3% | Witch money |
+| Silver & Gold | 82.2% | 84.7% | 87.3% | Lab + Bandit money |
+
+**No engine in Engine Test.** Its 23 checkpoints stay at ≤ 0.8 Actions/turn the whole run.
+Specialists with the same settings found the engine by 78M steps in 3 of 3 seeds. The
+generalist got ~85M Engine Test steps, spread over 600M steps of mostly money boards.
+On money boards it matches or beats the specialists.
+
+Hypothesis: the shared network's money habits, reinforced on 6 money boards, keep pulling the
+Engine Test policy back. Test: fine-tune it on Engine Test alone (next).
