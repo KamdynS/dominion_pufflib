@@ -329,3 +329,15 @@ first Province on turn ~10. Bigger engines (s0, the drifted s2) lose to it.
   turn 20. By then BM has 4.5 Provinces and ~38 VP.
 - Strategy takeaway for this kingdom: build a lean Lab/Merchant engine, thin with Remodel or
   Moneylender, and start Provinces around turn 10. A bigger engine loses to a faster one.
+
+## 2026-12-06 — Deck Top with BM anchors (3 seeds, 200M steps each)
+
+Same anchored recipe on Deck Top (anchor = BM + Council Room). All three seeds converge to
+the same **Bureaucrat + Council Room money** (~1 Council Room, ~1 Bureaucrat, a Lab or Vassal),
+57–60% vs BM+Council Room, ≤ 0.45 Actions/turn at every checkpoint. No engine.
+
+That's now 10+ Deck Top runs across every setup we have (pool, λ, entropy, bigger network,
+200M steps, anchors), all agreeing. The hand-coded reference engine also loses to BM+CR
+there (38%). Likely conclusion: with no strong trasher (only Sentry/Moneylender) and with
+Council Room/Bureaucrat money this good, Deck Top is a money board. In Engine Test the same
+training finds an engine every time.
