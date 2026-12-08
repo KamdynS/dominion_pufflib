@@ -659,3 +659,32 @@ and only sometimes builds into an engine later.
 - s1 also improves (63% → 69% vs BM+Smithy) but stays a Smithy/Sentry money deck.
 
 Greedy sweeps: `results/ke1b_sweep_s{1,2,3}.txt`; finals: `results/ke1b_final_s{1,2,3}.txt`.
+
+### Seed or schedule? Seeds 1/2/3 again at 200M steps
+
+To separate "different seeds" from "longer LR schedule", the same three seeds ran at 200M
+(`PREFIX=ke200`, ~36 min). Finals (4000 games, greedy):
+
+| run | vs BM+Smithy | vs BM+Council Room | vs DM BigSmithy | vs engine bot | Actions/turn | games with a full-deck turn | 2+VP after full | opens on $5 | P(Chapel \| $2) |
+|---|---|---|---|---|---|---|---|---|---|
+| ke200_s1 | 62.3% | 63.2% | 61.2% | 72.9% | 0.39 | 0% | — | Council Room | 0.001 |
+| ke200_s2 | 63.5% | 63.3% | 62.0% | 68.5% | 0.39 | 0% | — | Council Room | 0.000 |
+| ke200_s3 | 68.7% | 69.7% | 66.5% | 76.7% | 0.79 | 18.4% (turn 6.4, deck 7.3) | 15.8% (2+Prov 1.0%) | **Sentry** | **0.785** |
+
+So the seed doesn't fix the outcome: seeds 1 and 2 opened Sentry in the 1B runs but Council
+Room in the 200M runs (the LR schedules differ from step 1, so the runs diverge early). ke200_s3
+learned Sentry by 52M and Chapel-on-$2 between 131M (0.07) and 157M (0.58), then thins hard (deck
+of ~7 cards on its first full-deck turn) but doesn't get to the Lab/Market/double-Province stage
+before its LR reaches 0.
+
+**Pattern across all 13 runs on this board:** the $5 opening is settled by 26–52M steps.
+
+| opens on $5 | runs | learned Chapel on $2 | drew its deck in ≥ 18% of games |
+|---|---|---|---|
+| Council Room | 9 (ke s0/s7/s11, 4 variations, ke200 s1/s2) | 0 | 0 |
+| Sentry | 4 (ke1b s1/s2/s3, ke200 s3) | 2 (ke1b s2 at ~445M, ke200 s3 at ~150M) | 3 (ke1b s2/s3, ke200 s3) |
+
+Claude's reading (not tested further): Sentry is the bot's way into thinning. A $5 Sentry gets
+bought for its own sake early on, and once the bot is trashing with Sentry, thinner decks get
+rewarded and Chapel starts to pay. Runs that commit to Council Room never see a thin deck and
+never try Chapel.
