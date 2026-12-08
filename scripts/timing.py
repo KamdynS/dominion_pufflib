@@ -9,16 +9,16 @@ import sys
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from domlib import OPP_BM, card_id, lib, load_policy, policy_action  # noqa: E402
+from domlib import OPPONENTS, card_id, lib, load_policy, policy_action  # noqa: E402
 
 PROV, DUCHY, ESTATE = card_id("Province"), card_id("Duchy"), card_id("Estate")
 MARKET, FESTIVAL = card_id("Market"), card_id("Festival")
 GREEN = (PROV, DUCHY, ESTATE)
 
 
-def run(path, kingdom, games, seed=4242):
+def run(path, kingdom, games, seed=4242, opponent="bm"):
     pol = load_policy(path)
-    h = lib.dom_create(OPP_BM, kingdom, seed)
+    h = lib.dom_create(OPPONENTS[opponent], kingdom, seed)
     first = [[], []]            # turn of first Province, per seat
     plus_buy_at_first = []      # Markets + Festivals owned at bot's first Province
     prov_turns = Counter()      # bot: Provinces gained per turn -> count of turns
@@ -84,6 +84,7 @@ if __name__ == "__main__":
     ap.add_argument("models", nargs="+")
     ap.add_argument("--kingdom", type=int, default=2)
     ap.add_argument("--games", type=int, default=500)
+    ap.add_argument("--opponent", default="bm", choices=list(OPPONENTS))
     a = ap.parse_args()
     for m in a.models:
-        run(m, a.kingdom, a.games)
+        run(m, a.kingdom, a.games, opponent=a.opponent)

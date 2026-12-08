@@ -457,6 +457,64 @@ static void test_vassal(void) {
     CHECK(g.dec == DEC_BUY && g.coins == 4 && g.p[0].discard[GOLD] == 1);
 }
 
+// Dominiate ports (bots.h): priority lists, gainsToEndGame, and the "don't buy a loss" rule.
+static void test_dominiate_bots(void) {
+    Game g = {0};
+    scenario(&g, 0, (int[]){COPPER, END}, NULL, NULL);
+    g.dec = DEC_BUY;
+    CHECK(dm_gains_to_end(&g) == 8);              // 8 Provinces; smallest 3 piles = 8+8+8
+    g.supply[P_MOAT] = 1; g.supply[P_CELLAR] = 0; g.supply[P_MINE] = 2;
+    CHECK(dm_gains_to_end(&g) == 3);              // 0 + 1 + 2
+    scenario(&g, 0, (int[]){COPPER, END}, NULL, NULL);
+    g.dec = DEC_BUY;
+    // Big Money: Province only once total money > 18.
+    g.coins = 8; g.p[0].owned[COPPER] = 7;
+    CHECK(bot_dominiate(&g, DM_BIG_MONEY) == GOLD);
+    g.p[0].owned[GOLD] = 4;                       // 7 + 12 = 19
+    CHECK(bot_dominiate(&g, DM_BIG_MONEY) == PROVINCE);
+    g.coins = 5;
+    CHECK(bot_dominiate(&g, DM_BIG_MONEY) == SILVER);
+    g.supply[PROVINCE] = 6;
+    CHECK(bot_dominiate(&g, DM_BIG_MONEY) == DUCHY);  // Duchy over Silver at <= 6 gains left
+    // BigSmithy: first Smithy at once, a second at 16+ cards; Copper late.
+    scenario(&g, 0, (int[]){COPPER, END}, NULL, NULL);
+    g.dec = DEC_BUY; g.coins = 4;
+    CHECK(bot_dominiate(&g, DM_BIG_SMITHY) == P_SMITHY);
+    g.p[0].owned[P_SMITHY] = 1;
+    CHECK(bot_dominiate(&g, DM_BIG_SMITHY) == SILVER);  // 11 cards
+    g.p[0].owned_n = 16;
+    CHECK(bot_dominiate(&g, DM_BIG_SMITHY) == P_SMITHY);
+    g.coins = 1; g.supply[PROVINCE] = 3;
+    CHECK(bot_dominiate(&g, DM_BIG_SMITHY) == COPPER);
+    // DoubleMilitia: Militia over Gold until it has two.
+    scenario(&g, 0, (int[]){COPPER, END}, NULL, NULL);
+    g.dec = DEC_BUY; g.coins = 6;
+    CHECK(bot_dominiate(&g, DM_DBL_MILITIA) == P_MILITIA);
+    g.p[0].owned[P_MILITIA] = 2;
+    CHECK(bot_dominiate(&g, DM_DBL_MILITIA) == GOLD);
+    // Last Province: skip it if that loses or (moving first) ties; second player may tie.
+    g.coins = 8; g.supply[PROVINCE] = 1;
+    g.p[1].owned[DUCHY] = 2;                      // P1 leads by 6
+    CHECK(bot_dominiate(&g, DM_DBL_MILITIA) == DUCHY);  // tie as first player = loss
+    g.first = 1;
+    CHECK(bot_dominiate(&g, DM_DBL_MILITIA) == PROVINCE);
+    g.p[1].owned[DUCHY] = 3;                      // P1 leads by 9
+    CHECK(bot_dominiate(&g, DM_DBL_MILITIA) == DUCHY);
+    // Militia discards: Victory first, then the cheapest card.
+    scenario(&g, 0, (int[]){P_MILITIA, COPPER, COPPER, COPPER, COPPER, END}, NULL,
+             (int[]){GOLD, SILVER, P_SMITHY, COPPER, ESTATE, END});
+    step(&g, P_MILITIA);
+    CHECK(g.dec == DEC_MILITIA && bot_dominiate(&g, DM_BIG_SMITHY) == ESTATE);
+    step(&g, ESTATE);
+    CHECK(bot_dominiate(&g, DM_BIG_SMITHY) == COPPER);
+    scenario(&g, 0, (int[]){P_MILITIA, COPPER, COPPER, COPPER, COPPER, END}, NULL,
+             (int[]){GOLD, SILVER, P_SMITHY, GOLD, SILVER, END});
+    step(&g, P_MILITIA);
+    CHECK(bot_dominiate(&g, DM_BIG_SMITHY) == SILVER);
+    step(&g, SILVER);
+    CHECK(bot_dominiate(&g, DM_BIG_SMITHY) == SILVER);
+}
+
 static void test_bureaucrat(void) {
     Game g = {0};
     uint8_t mask[NUM_ACTIONS];
@@ -816,6 +874,7 @@ int main(void) {
     test_bandit();
     test_library();
     test_throne_room();
+    test_dominiate_bots();
     for (int k = 0; k < NUM_KINGDOMS; k++) {
         fuzz(k, 20000, 0, 0);
         fuzz(k, 20000, 0, 1);

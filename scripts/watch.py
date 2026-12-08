@@ -2,7 +2,7 @@
 
 Usage (repo root, inside nix develop):
   python scripts/watch.py results/A.pt                      # vs Big Money (+Smithy / +Council Room)
-  python scripts/watch.py results/A.pt --opponent random
+  python scripts/watch.py results/A.pt --opponent random   # or engine, dm_bm, dm_smithy, dm_militia
   python scripts/watch.py results/A.pt --vs results/B.pt    # model vs model
 Options: --kingdom 0|1|-1 (First Game, Deck Top, random)  --games 2000  --logs 3
          --sample (draw from the policy instead of argmax)  --quiet (one line)
@@ -15,7 +15,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from domlib import (CARD_NAMES, KINGDOMS, NUM_CARDS, OPP_BM, OPP_RANDOM, OPP_SELFPLAY,  # noqa: E402
+from domlib import (CARD_NAMES, KINGDOMS, NUM_CARDS, OPP_LABELS, OPP_SELFPLAY, OPPONENTS,  # noqa: E402
                     lib, load_policy, policy_action)
 
 ap = argparse.ArgumentParser()
@@ -24,7 +24,7 @@ ap.add_argument("--vs", default=None, help="second model (plays seat 1)")
 ap.add_argument("--kingdom", type=int, default=0)
 ap.add_argument("--games", type=int, default=2000)
 ap.add_argument("--logs", type=int, default=3)
-ap.add_argument("--opponent", default="bm", choices=["bm", "random", "engine"])
+ap.add_argument("--opponent", default="bm", choices=list(OPPONENTS))
 ap.add_argument("--sample", action="store_true")
 ap.add_argument("--hidden", type=int, default=128)
 ap.add_argument("--layers", type=int, default=2)
@@ -38,9 +38,9 @@ def label(path):
 
 
 policies = [load_policy(a.model, a.hidden, a.layers), load_policy(a.vs, a.hidden, a.layers) if a.vs else None]
-opp_code = OPP_SELFPLAY if a.vs else {"bm": OPP_BM, "random": OPP_RANDOM, "engine": 3}[a.opponent]
+opp_code = OPP_SELFPLAY if a.vs else OPPONENTS[a.opponent]
 seat_names = [label(a.model).encode(),
-              (label(a.vs) if a.vs else {"bm": "BigMoney", "random": "Random", "engine": "Engine"}[a.opponent]).encode()]
+              (label(a.vs) if a.vs else OPP_LABELS[a.opponent]).encode()]
 if seat_names[0] == seat_names[1]:
     seat_names = [seat_names[0] + b"(A)", seat_names[1] + b"(B)"]
 

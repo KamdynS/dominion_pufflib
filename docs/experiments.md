@@ -402,3 +402,130 @@ No Village/Smithy engine.
 On kingdoms where our hand-coded engine bot loses to BM (First Game, Deck Top), self-play
 plays money. On the kingdom where an engine is clearly better (Engine Test), self-play finds
 one every time, given ~80–100M steps.
+
+## 2026-12-07 — Outside yardstick: bots from Dominiate
+
+Until now every opponent was a bot we wrote. To check against someone else's, I ported three
+strategies from [Dominiate](https://github.com/rspeer/dominiate) (Rob Speer's open-source
+simulator; `strategies/*.coffee` at commit edc75b4) into `bots.h`, line by line:
+**BigMoney** (WanderingWinder's tuned Big Money, no Action cards), **BigSmithy** and
+**DoubleMilitia**. The port also copies Dominiate's buy rules (first affordable card on the list,
+else nothing), its refusal to make a game-ending buy that loses, and its Militia discards.
+Rules tests cover each list (`test_dominiate_bots`, 260/260 pass). Opponents `dm_bm`,
+`dm_smithy`, `dm_militia` in `sim`, `watch.py`, `timing.py`.
+
+Caveat: the port hasn't been run side by side with Dominiate itself (that needs node and an old
+npm package; skipped). `scripts/dominiate_check.coffee` does that comparison if anyone wants it.
+The bots' buy lists and rules are short and unit-tested, but our *game engine* is not Dominiate's.
+
+Ported bots against each other (C sim, First Game, 20,000 games):
+
+| matchup | P0 wins | P1 wins | ties |
+|---|---|---|---|
+| DM BigSmithy vs DM BigMoney | 67.1% | 26.6% | 6.3% |
+| DM DoubleMilitia vs DM BigMoney | 70.2% | 23.8% | 6.1% |
+| DM BigSmithy vs DM DoubleMilitia | 55.7% | 37.1% | 7.2% |
+| our BM+Smithy vs DM BigMoney | 69.5% | 26.9% | 3.6% |
+
+Trained bots vs Dominiate's bots, **First Game** (greedy, 2000 games each, ±2.2 points at 95%):
+
+| bot | strategy | vs our BM+Smithy | vs DM BigSmithy | vs DM DoubleMilitia | vs DM BigMoney |
+|---|---|---|---|---|---|
+| `fg_anchor_s0` | Market/Militia money | 62.6% | 60.7% | 78.0% | 87.0% |
+| `fg_anchor_s7` | Market/Militia money | **63.5%** | **63.6%** | 78.2% | **88.0%** |
+| `fg_anchor_s11` | Market/Militia money | 60.8% | 60.5% | 77.6% | 86.1% |
+| `b3_self_pure` | Militia/Market money | 58.9% | 58.2% | **78.8%** | 86.2% |
+| `b2_self` | Smithy-BM | 57.0% | 56.4% | 60.9% | 75.2% |
+| `gen_anchor` | generalist | 61.5% | 60.2% | 75.0% | 85.4% |
+
+- **Our yardstick was fair.** Every bot scores within ~1–2 points against our BM+Smithy and
+  against Dominiate's BigSmithy. Our hand-coded opponent wasn't a strawman.
+- The anchored First Game bots beat the strongest Dominiate bot for this board (BigSmithy)
+  **~61–64%**, DoubleMilitia ~78%, tuned Big Money ~87%.
+- The Smithy-BM bot (`b2_self`) gains little over DoubleMilitia (61%), while Militia/Market
+  bots beat it 78%. Militia plus +Buy is what separates them.
+
+Other boards. Dominiate has no bot for Lab/Market or Council Room boards, so only BigMoney applies:
+
+| bot | kingdom | vs DM BigMoney |
+|---|---|---|
+| `et_anchor_s0` / `s7` / `s11` | Engine Test | 98.7% / 97.4% / 98.6% |
+| `et_long` | Engine Test | 82.5% |
+| `et_long_s2` (drifted) | Engine Test | 48.2% |
+| `gen_anchor` (no engine) | Engine Test | 72.1% |
+| `dt_anchor_s0` / `s7` / `s11` | Deck Top | 78.0% / 79.1% / 77.1% |
+| `gen_anchor` | Deck Top | 79.3% |
+
+Engine Test is still measured only against money. The strongest evidence for the engine there
+remains the head-to-heads against other engines (hand-tuned and drifted).
+
+## 2026-12-07 — Province timing across every engine run (`scripts/timing.py`, 1000 games)
+
+Engine Test, against plain Big Money. Last two rows: money bots on other boards, against
+BM + their kingdom's draw card. "Gap" = bot's first Province turn minus BM's.
+
+| bot | type | vs BM | bot 1st Province | BM 1st Province | gap | bot Provinces/game | Provinces bought in 2–3-Province turns | game length |
+|---|---|---|---|---|---|---|---|---|
+| `et_pool` | BM + Markets | 64.3% | 9.2 | 8.7 | +0.5 | 4.31 | 0% | 20.3 |
+| `gen_anchor` | Lab money | 74.0% | 9.1 | 8.8 | +0.3 | 4.64 | 0% | 19.3 |
+| `et_long_nopool` | young engine | 69.4% | 9.9 | 8.7 | +1.2 | 4.76 | 12% | 17.4 |
+| `et_plain_long` | engine (default settings) | 86.7% | 11.5 | 8.7 | +2.8 | 4.89 | 25% | 16.7 |
+| `et_long` | engine | 85.4% | 11.5 | 8.7 | +2.8 | 4.87 | 30% | 16.9 |
+| `et_long` 131M | engine | 88.7% | 12.1 | 8.7 | +3.4 | 4.64 | 34% | 17.5 |
+| `et_long_s2` 131M | engine | 85.3% | 12.2 | 8.7 | +3.5 | 4.82 | 48% | 17.3 |
+| `et_long_s2` final | **drifted** engine | 49.2% | **14.3** | 8.7 | **+5.6** | **3.35** | 50% | **20.3** |
+| `gen_ft_s0` | engine (from generalist) | 91.5% | 10.4 | 8.7 | +1.7 | 5.40 | 36% | 15.2 |
+| `et_anchor_s0` | anchored engine | 99.1% | 12.9 | 8.7 | +4.2 | 4.76 | 48% | 16.1 |
+| `et_anchor_s11` | anchored engine | 99.2% | 12.5 | 8.7 | +3.8 | 5.22 | **64%** | 15.4 |
+| `et_anchor_s7` | anchored engine | 97.9% | 10.4 | 8.8 | +1.6 | **5.76** | 49% | **14.3** |
+| `fg_anchor_s7` | First Game money | 64.4% | 9.4 | 8.0 | +1.4 | 4.13 | 0% | 22.0 |
+| `dt_anchor_s7` | Deck Top money | 64.4% | 8.1 | 7.2 | +0.9 | 4.09 | 1% | 17.7 |
+
+- **Money bots and engines split cleanly.** Money bots buy their first Province within about
+  a turn of BM and almost never buy two in one turn. Every engine starts 1.6–5.6 turns later
+  and buys 25–64% of its Provinces in double (or triple) Province turns.
+- **Engines win by ending the game faster, not by starting first.** Anchored engines finish
+  in 14–16 turns, vs 18–22 for the money bots, despite starting Provinces 2–4 turns after BM.
+- **Starting too late is what drift looks like.** The drifted bot starts 5.6 turns after BM and
+  buys only 3.35 Provinces. By then BM has most of them.
+- The best engine head-to-head (`et_anchor_s7`) starts earliest among the strong engines
+  (turn 10.4) and gets the most Provinces per game (5.76).
+
+## 2026-12-07 — Deck Top, 1B steps × 3 seeds (anchored): still money
+
+Same anchored recipe as the 200M runs (`scripts/run_anchor.sh`, anchor = BM + Council Room),
+seeds 1/2/3, 1B steps each (~3 h with all three in parallel). Runs `dt1b_anchor_s{1,2,3}`.
+
+- **Training stats are flat from 200M to 1B**: 0.41–0.47 Actions/turn, ~50% vs the pool,
+  50–57% vs the anchor, on every seed.
+- **Every scored checkpoint is money** (greedy, 1000 games vs BM + Council Room; 33–34 of 39
+  checkpoints per seed scored before the scoring was stopped, through 865–891M):
+
+  | seed | win vs BM+CR | Actions/turn | most Actions in a turn |
+  |---|---|---|---|
+  | s1 | 54.9–61.9% | 0.35–0.45 | 1.1–1.5 |
+  | s2 | 53.8–60.9% | 0.34–0.47 | 1.0–1.5 |
+  | s3 | 51.4–62.0% | 0.35–0.48 | 1.0–1.8 |
+
+- **Final decks** (500 games vs BM + Council Room, seed 99): 65.2–65.6% wins.
+
+  | engine role | Deck Top bots (1B, 3 seeds) | Engine Test engine `et_anchor_s7` (its own board) |
+  |---|---|---|
+  | trash | **none**: Moneylender 0.0, Sentry 0–0.1; Coppers 7.5–7.9, Estates 4.3–4.6 | Remodel 1.1, Sentry 0.7; **Coppers 1.4, Estates 0.3** |
+  | draw | Council Room 1.1–1.3, Lab 0.3–0.5 | Lab 2.7, Sentry 0.7, Cellar 0.8 |
+  | villages | Village 0–0.2, Festival 0.1–0.2 | **none** (Merchant 3.4 instead) |
+  | +Buy | only via Council Room | Market 0.2 |
+  | win | 65% vs BM + Council Room | 98.6% vs BM |
+
+**Five times longer changed nothing.** The clearest gap: the Deck Top bots never trash.
+Our only engine (Engine Test) is "thin hard, then stack non-terminal draw" — no villages and
+almost no +Buy — and its first step, thinning, never happens on Deck Top.
+
+Side check: `et_anchor_s7` played on Deck Top (no retraining) wins **4.0%** vs BM + Council
+Room. It does thin there (Sentry 2.1, Moneylender 1.5, Coppers 1.9) but buys 5.9 Vassals
+and no Council Room/Bureaucrat. Out-of-distribution play; says little about whether a Deck
+Top engine exists.
+
+Kamdyn's note on this: Engine Test isn't a well-designed engine board (Cellar and Merchant
+are engine cards "only if needed"). Next: a kingdom Kamdyn designed with obviously strong
+engine cards — "Kamdyn's Engine".

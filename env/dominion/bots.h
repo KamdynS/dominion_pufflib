@@ -172,3 +172,109 @@ static int bot_engine(const Game* g) {
     }
     return bot_bm_smithy(g);  // other decisions (Militia/Bureaucrat responses, gains): BM's rules
 }
+
+// ---------------------------------------------------------------------------
+// Outside yardsticks: strategies ported line by line from Dominiate
+// (github.com/rspeer/dominiate, strategies/*.coffee, commit edc75b4), so the bots aren't ours.
+//   DM_BIG_MONEY    BigMoney.coffee    (WanderingWinder's tuned Big Money; no Action cards)
+//   DM_BIG_SMITHY   BigSmithy.coffee   (needs Smithy)
+//   DM_DBL_MILITIA  DoubleMilitia.coffee (needs Militia)
+// Also ported from basicAI / gameState: buy the first affordable card in the priority list,
+// else nothing; skip a buy that ends the game in a loss (buyCausesToLose); Militia discards
+// Duchy, Province, Curse, Estate, then the cheapest card. scripts/dominiate_check.coffee
+// runs the originals for comparison. EVALUATION ONLY.
+enum { DM_BIG_MONEY, DM_BIG_SMITHY, DM_DBL_MILITIA };
+
+// Fewest gains an opponent needs to end the game: min(Provinces left, 3 smallest piles).
+static int dm_gains_to_end(const Game* g) {
+    int a = 255, b = 255, c = 255;  // three smallest supply counts
+    for (int i = 0; i < NUM_PILES; i++) {
+        int s = g->supply[i];
+        if (s < a) { c = b; b = a; a = s; }
+        else if (s < b) { c = b; b = s; }
+        else if (s < c) c = s;
+    }
+    int m = a + b + c, pv = g->supply[g->pile_of[PROVINCE]];
+    return pv < m ? pv : m;
+}
+
+// Treasure coins in the whole deck, plus coins of +Action cards (Market): getTotalMoney().
+static int dm_total_money(const Game* g, const Player* P) {
+    int t = 0;
+    for (int i = 0; i < NUM_PILES; i++) {
+        int k = g->pile_card[i];
+        if (is_treasure(g, i)) t += P->owned[i] * g->coin_val[i];
+        else if (k == MARKET || k == FESTIVAL) t += P->owned[i] * (k == MARKET ? 1 : 2);
+    }
+    return t;
+}
+
+// Can `me` buy `card` now: affordable, in stock, and not a game-ending buy that loses?
+static int dm_buyable(const Game* g, int me, int card) {
+    int i = g->pile_of[card];
+    if (i < 0 || !g->supply[i] || g->cost[i] > g->coins) return 0;
+    int ends = g->supply[i] == 1 && (card == PROVINCE || empty_piles(g) >= 2);
+    if (!ends) return 1;
+    int mine = player_vp(g, me) + g->vp_val[i], theirs = player_vp(g, me ^ 1);
+    // Dominiate's tie-break: VP minus turns/100. Mid-turn, the first player has taken one
+    // more turn, so it loses a tie; the second player shares it.
+    return mine > theirs || (mine == theirs && g->first != me);
+}
+
+static int bot_dominiate(const Game* g, int which) {
+    const int me = g->dec_player;
+    const Player* P = &g->p[me];
+    int i;
+    switch (g->dec) {
+    case DEC_ACTION: {  // these bots own at most one kind of Action: play it
+        static const uint8_t order[] = {MILITIA, SMITHY};
+        for (unsigned k = 0; k < sizeof(order); k++) if ((i = in_hand(g, P, order[k])) >= 0) return i;
+        return ACT_PASS;
+    }
+    case DEC_BUY: {
+        const int gte = dm_gains_to_end(g);
+        int list[12], n = 0;
+#define WANT(card, cond) do { if (cond) list[n++] = (card); } while (0)
+        if (which == DM_BIG_MONEY) {
+            WANT(PROVINCE, dm_total_money(g, P) > 18);
+            WANT(DUCHY, gte <= 4);
+            WANT(ESTATE, gte <= 2);
+            WANT(GOLD, 1);
+            WANT(DUCHY, gte <= 6);
+            WANT(SILVER, 1);
+        } else if (which == DM_BIG_SMITHY) {
+            WANT(PROVINCE, 1);  // "if countInSupply('Colony') <= 6": always true without Colonies
+            WANT(DUCHY, 0 < gte && gte <= 5);
+            WANT(ESTATE, 0 < gte && gte <= 2);
+            WANT(GOLD, 1);
+            WANT(SMITHY, own(g, P, SMITHY) < 2 && P->owned_n >= 16);
+            WANT(SMITHY, own(g, P, SMITHY) < 1);
+            WANT(SILVER, 1);
+            WANT(COPPER, gte <= 3);
+        } else {  // DM_DBL_MILITIA
+            WANT(PROVINCE, 1);
+            WANT(DUCHY, 0 < gte && gte <= 5);
+            WANT(MILITIA, own(g, P, MILITIA) < 2);
+            WANT(ESTATE, 0 < gte && gte <= 2);
+            WANT(GOLD, 1);
+            WANT(SILVER, 1);
+            WANT(COPPER, gte <= 3);
+        }
+#undef WANT
+        for (int k = 0; k < n; k++) if (dm_buyable(g, me, list[k])) return g->pile_of[list[k]];
+        return ACT_PASS;
+    }
+    case DEC_MILITIA: {
+        static const uint8_t order[] = {DUCHY, PROVINCE, CURSE, ESTATE};
+        for (unsigned k = 0; k < sizeof(order); k++) if ((i = in_hand(g, P, order[k])) >= 0) return i;
+        int best = -1;
+        for (i = 0; i < NUM_PILES; i++)
+            if (P->hand[i] && (best < 0 || g->cost[i] < g->cost[best])) best = i;
+        if (best >= 0) return best;
+        break;
+    }
+    default:
+        break;
+    }
+    return bot_bm_smithy(g);  // other forced choices (Bureaucrat victim): put back the cheapest Victory
+}

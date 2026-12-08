@@ -2,23 +2,28 @@
 //   sim log   <seed> [p0] [p1]   print one full game
 //   sim match <games> [p0] [p1]  win rates, game lengths, speed
 // Kingdom: KINGDOM=0 (First Game, default) or KINGDOM=1 (Deck Top) env var.
-// Policies: bm (Big Money + Smithy/Council Room), random, engine (reference Lab/Market engine)
+// Policies: bm (Big Money + Smithy/Council Room), random, engine (reference Lab/Market engine),
+//   dm_bm, dm_smithy, dm_militia (Dominiate's BigMoney, BigSmithy, DoubleMilitia; see bots.h)
 #include <stdlib.h>
 #include <time.h>
 #include "dominion.h"
 #include "bots.h"
 
-typedef enum { POL_BM, POL_RANDOM, POL_ENGINE } Policy;
+typedef enum { POL_BM, POL_RANDOM, POL_ENGINE, POL_DM_BM, POL_DM_SMITHY, POL_DM_MILITIA } Policy;
 
 static Policy parse_policy(const char* s) {
     if (!strcmp(s, "bm")) return POL_BM;
     if (!strcmp(s, "random")) return POL_RANDOM;
     if (!strcmp(s, "engine")) return POL_ENGINE;
-    fprintf(stderr, "unknown policy '%s' (bm, random)\n", s);
+    if (!strcmp(s, "dm_bm")) return POL_DM_BM;
+    if (!strcmp(s, "dm_smithy")) return POL_DM_SMITHY;
+    if (!strcmp(s, "dm_militia")) return POL_DM_MILITIA;
+    fprintf(stderr, "unknown policy '%s' (bm, random, engine, dm_bm, dm_smithy, dm_militia)\n", s);
     exit(1);
 }
 
 static int act(const Game* g, Policy p, uint64_t* rng) {
+    if (p >= POL_DM_BM) return bot_dominiate(g, p - POL_DM_BM);
     return p == POL_BM ? bot_bm_smithy(g) : p == POL_ENGINE ? bot_engine(g) : bot_random(g, rng);
 }
 
