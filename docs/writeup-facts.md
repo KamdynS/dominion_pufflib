@@ -352,6 +352,17 @@ anchor), BM+Council Room, Dominiate BigSmithy.
   Sentry, 3 learn Chapel and 5 draw their deck in ≥ 18% of games. Claude's reading, not tested:
   Sentry is bought for its own sake, trashing with it makes thin decks pay off, and only then
   does Chapel look good.
+- **Why only 5/2? It never learned to open Chapel on 4/3.** Kamdyn's plan opens Chapel/Silver on
+  4/3, but the bots buy Chapel only with exactly $2 (P ≈ 0.98–0.999 in s2/s5); with $3 or $4 it's
+  0.000–0.002, always Silver or Smithy instead. On 5/2 the $5 buys Sentry, the card that taught
+  it to trash (s3/s4 open nothing/Sentry and never need Chapel). So it learned "Chapel is the best
+  $2 buy", not "open Chapel". On 4/3 it can still build up from Smithy-BM later (s2: full-deck
+  turn in 27% of 4/3 games, a double-Province turn in 17%), just not reliably. Kamdyn (Dec 8):
+  "Crazy that it can only build an engine on a 5/2 start!!!"
+- **Open question, not run:** force the 4/3 opening to Chapel/Silver (evaluation only, no
+  training) and let the s2 network play the rest. If it wins and draws its deck, it can play a
+  Chapel deck but never discovered the opening; if it flounders, its engine skill is tied to the
+  5/2 path.
 - **Against Kamdyn's criteria:** the minimum is visibly met in the 5/2 games (whole deck drawn,
   then double Provinces and Duchies). Claude's pre-set numeric thresholds for the whole bot
   (full-deck turn in ≥ 50% of games) are **not** met by any seed: 22–39%. Kamdyn's call whether
