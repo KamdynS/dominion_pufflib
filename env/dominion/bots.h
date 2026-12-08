@@ -291,13 +291,14 @@ static int bot_dominiate(const Game* g, int which) {
 // EVALUATION ONLY: never a training opponent. Its job is to check that the board and
 // the full-deck counters work, and to be a yardstick. Losing says more about this bot
 // than about the board.
-#ifndef KE_KEEP_MONEY
+#ifndef KE_KEEP_MONEY      // best of a grid search vs BM+Smithy (2026-12-07): only ~37% wins
 #define KE_KEEP_MONEY 6     // Chapel keeps Coppers while the deck's total money would drop below this
-#define KE_READY_DRAW 4     // start Provinces once there are this many draw cards...
-#define KE_READY_MONEY 14   // ...and the deck makes this much money in total
-#define KE_LABS 3           // Labs before branching out
-#define KE_MAX_DRAW 9
-#define KE_RACE 4           // or once this few Provinces are left
+#define KE_PROV_TURN 10     // Province at $8 from this turn on, or earlier once the deck draws itself
+#define KE_RACE 4           // ...or once this few Provinces are left
+#define KE_TR 1             // buy one Throne Room once the deck draws itself (0 = never)
+#define KE_GOLD_MONEY 18    // Gold over engine parts at $6+ while the deck makes less than this
+#define KE_READY_MONEY 12   // a deck that draws itself starts Provinces once it makes this much
+#define KE_DRAW_SLACK 0     // "draws itself" = net draw >= deck size - 5 + this
 #endif
 
 // Total coins the whole deck can make: treasures, Festival +$2, Market +$1.
@@ -316,11 +317,14 @@ static int bot_kengine(const Game* g) {
     const int labs = own(g, P, LABORATORY), smithies = own(g, P, SMITHY), crs = own(g, P, COUNCIL_ROOM);
     const int villages = own(g, P, VILLAGE) + own(g, P, FESTIVAL);
     const int terms = smithies + crs;
-    const int draw = labs + terms;
     const int buys = own(g, P, FESTIVAL) + own(g, P, MARKET) + crs;
     const int money = ke_money(g, P);
     const int P_left = g->supply[PROVINCE];
-    const int ready = (draw >= KE_READY_DRAW && money >= KE_READY_MONEY) || P_left <= KE_RACE;
+    // Cards drawn beyond replacing themselves vs cards needed to see the whole deck
+    // (ignores terminal collision; villages are capped by the buy rules instead).
+    const int net_draw = labs + 2 * smithies + 3 * crs;
+    const int draws_deck = net_draw >= P->owned_n - HAND_SIZE + KE_DRAW_SLACK;
+    const int ready = (draws_deck && money >= KE_READY_MONEY) || P->turns + 1 >= KE_PROV_TURN || P_left <= KE_RACE;
     int i;
     switch (g->dec) {
     case DEC_ACTION: {
@@ -384,23 +388,23 @@ static int bot_kengine(const Game* g) {
         if (c >= 2 && P_left <= 2 && pile_ok(g, ESTATE)) return ESTATE;
         if (c >= 5) {
             if (terms > villages && (i = avail(g, FESTIVAL)) >= 0) return i;
-            if (labs < KE_LABS && (i = avail(g, LABORATORY)) >= 0) return i;
-            if (c >= 6 && money < KE_READY_MONEY && P->owned[GOLD] < 2 && pile_ok(g, GOLD)) return GOLD;
+            if (c >= 6 && money < KE_GOLD_MONEY && pile_ok(g, GOLD)) return GOLD;
+            if (!draws_deck) {
+                if (crs == 0 && villages > terms && (i = avail(g, COUNCIL_ROOM)) >= 0) return i;
+                if ((i = avail(g, LABORATORY)) >= 0) return i;
+            }
             if (buys < 2 && (i = avail(g, MARKET)) >= 0) return i;
-            if (crs == 0 && villages > terms && draw < KE_MAX_DRAW && (i = avail(g, COUNCIL_ROOM)) >= 0) return i;
-            if (money < KE_READY_MONEY + 4 && (i = avail(g, FESTIVAL)) >= 0) return i;
-            if (draw < KE_MAX_DRAW && (i = avail(g, LABORATORY)) >= 0) return i;
-            if ((i = avail(g, MARKET)) >= 0) return i;
             if (c >= 6 && pile_ok(g, GOLD)) return GOLD;
+            if ((i = avail(g, FESTIVAL)) >= 0) return i;
+            if ((i = avail(g, MARKET)) >= 0) return i;
         }
         if (c >= 4) {
-            if (own(g, P, THRONE_ROOM) == 0 && draw >= 3 && (i = avail(g, THRONE_ROOM)) >= 0) return i;
-            if (villages >= terms && smithies < 2 && draw < KE_MAX_DRAW && (i = avail(g, SMITHY)) >= 0) return i;
+            if (!draws_deck && villages > terms && smithies < 2 && (i = avail(g, SMITHY)) >= 0) return i;
+            if (KE_TR && draws_deck && own(g, P, THRONE_ROOM) == 0 && (i = avail(g, THRONE_ROOM)) >= 0) return i;
         }
         if (c >= 3) {
-            if (terms > 0 && terms >= villages && (i = avail(g, VILLAGE)) >= 0) return i;
-            if (money < KE_READY_MONEY && pile_ok(g, SILVER)) return SILVER;
-            if ((i = avail(g, VILLAGE)) >= 0 && villages < terms + 2) return i;
+            if (terms > villages && (i = avail(g, VILLAGE)) >= 0) return i;
+            if (pile_ok(g, SILVER)) return SILVER;
         }
         return ACT_PASS;
     }
