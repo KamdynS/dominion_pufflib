@@ -318,10 +318,12 @@ or in play. Same anchored recipe as before, win/loss reward only. Yardsticks: BM
 anchor), BM+Council Room, Dominiate BigSmithy.
 
 - **200M steps: no engine.** 3 seeds + 4 variations (no anchors, double entropy, λ 0.95, bigger
-  network) + 3 more seeds: 9 of 10 play Smithy/Council Room money (62–64% vs BM+Smithy, 0 full-deck
-  turns in 4000 games). Their probability of buying Chapel with $2 is ≤ 0.003; at $2 they pass.
+  network) + 3 more seeds: 9 of 10 play Smithy/Council Room money (57–64% vs BM+Smithy, 0 full-deck
+  turns in 4000 games). Their probability of buying Chapel with $2 is ≤ 0.003 (0.03 with double
+  entropy); at $2 they pass. The 10th (seed 3, second batch) learned Sentry + Chapel thinning and
+  draws its deck in 18% of games, but almost never double-Provinces (69% vs BM+Smithy).
 - **1B steps × 3 seeds: two seeds learn thinning and draw their deck.** Finals vs BM+Smithy:
-  - s2: **72% wins**, 1.26 Actions/turn (3.9 in its best turn), full-deck turn in **39% of games**,
+  - s2: **72% wins**, 1.26 Actions/turn (3.9 in its biggest turn, averaged over games), full-deck turn in **39% of games**,
     and after that 23% of turns buy 2+ VP cards, 7% buy 2+ Provinces. Owns Chapel, Sentry,
     Village/Festival, Smithy, Lab, Market: all four parts. 70.5% vs Dominiate BigSmithy.
   - s3: 70%, same shape without Chapel (Sentry does the trashing). s1: 67%, money with a Sentry.
