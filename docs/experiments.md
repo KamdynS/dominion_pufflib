@@ -601,3 +601,60 @@ At $3–$5 Chapel is ≤ 0.004 everywhere. So in training the bot buys a Chapel 
 opening in 100 (and even then it has to *play* it well and follow up with the right cards
 before thinning pays off). With win/loss reward only, nothing pulls it toward that. Doubling
 entropy made it a bit more likely to try Chapel but mostly made it play worse (57% vs 63%).
+
+## 2026-12-08 — Kamdyn's Engine, 1B steps × 3 seeds (anchored): two seeds learn to thin and draw their deck
+
+Same anchored recipe, `KINGDOM=7 PREFIX=ke1b STEPS=1000000000 SEEDS="1 2 3" scripts/run_anchor.sh`
+(~174 min for all three in parallel). Note the learning rate is cosine-annealed to 0 over the
+run's total steps (PufferLib default), so a 1B run still has ~90% of its peak LR at 200M, where a
+200M run has 0. The 200M runs and 1B runs also use different seeds (0/7/11 vs 1/2/3).
+
+**Final networks** (4000 games each, greedy):
+
+| seed | vs BM+Smithy | vs BM+Council Room | vs DM BigSmithy | vs engine bot | Actions/turn | max in a turn | games with a full-deck turn | 2+ VP buys / turn after full | 2+ Provinces / turn after full | verdict (pre-set thresholds) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| s1 | 67.1% | 66.6% | 65.2% | 75.0% | 0.67 | 2.1 | 10.2% | 10.1% | 1.2% | no, 2/4 parts |
+| s2 | **71.9%** | **72.5%** | **70.5%** | **78.9%** | **1.26** | 3.9 | **38.7%** | **23.5%** | **7.0%** | no (draws deck in < 50% of games), 4/4 parts |
+| s3 | 70.1% | 71.9% | 69.5% | 77.0% | 1.26 | 3.8 | 34.1% | 21.4% | 5.5% | no (same), 4/4 parts |
+
+Final decks vs BM+Smithy, s2: Chapel 0.4, Sentry 0.6, Village 0.4, Festival 0.7, Smithy 1.1,
+Council Room 0.3, Laboratory 1.0, Market 0.6, Throne Room 0.1, Cellar 0.2, Copper 5.4, Silver 3.2,
+Gold 3.3, Estate 3.3, Duchy 2.6, Province 4.3. s3 is similar without Chapel (Sentry 0.6, Lab 1.1,
+Market 0.7). s1: Smithy 1.2, Market 1.0, Sentry 0.5, Copper 6.2 — money with a Sentry.
+
+`engine_check.py`'s thresholds (written before any run: full-deck turn in ≥ 50% of games and
+≥ 2 per game, plus 2+VP in ≥ 10% or 2+Provinces in ≥ 5% of turns after) are **not met overall**:
+the draw side falls short (34–39% of games, 1.1–1.3 per game). The greening side is met.
+
+**It depends on the opening hand.** Per-opening breakdown (3000 games vs BM+Smithy, greedy):
+
+| seed | opening | share | win | games with a full-deck turn | games with a 2+ Province turn |
+|---|---|---|---|---|---|
+| s2 | 4/3: Silver/Smithy | 84% | 70.5% | 27.2% | 16.7% |
+| s2 | **5/2: Chapel/Sentry** | 16% | **87.2%** | **98.2%** | **60.8%** |
+| s3 | 4/3: Silver/Smithy | 84% | 67.6% | 24.1% | 11.2% |
+| s3 | 5/2: nothing/Sentry | 16% | 75.6% | 91.1% | 39.6% |
+| s1 | 4/3: Silver/Smithy | 84% | 66.6% | 3.7% | 0.9% |
+| s1 | 5/2: nothing/Sentry | 16% | 69.1% | 40.7% | 4.1% |
+
+On a 5/2 opening s2 plays Kamdyn's plan almost exactly. Example (`results/ke1b_s2_games.txt`,
+seed 0 vs BM+Smithy): Chapel turn 1, Sentry turn 2; turn 3 Chapel trashes 3 Coppers + Estate;
+Sentry trashes Coppers, both other Estates and finally the Chapel; Silver/Gold, then Market ×2,
+Lab ×4; from turn 11 it draws its whole deck every turn (Lab → Sentry → Market → Lab → Lab → Lab
+→ Market, $15–18) and buys Province + Gold, then Duchy + Duchy + Province, then Province +
+Province to end it. It was behind 0–21 in VP and won 30–28. On 4/3 it plays Smithy Big Money
+and only sometimes builds into an engine later.
+
+**When it learned it** (turn-1/2 buy probabilities, `opening` trace per checkpoint, 600 games):
+
+- All three 1B seeds open **Sentry on $5** from ~52M steps (P ≈ 0.97–1.0). All seven 200M runs on
+  this board (s0/s7/s11 and the four seed-0 variations) open Council Room there instead.
+- s2: P(Chapel | $2 on turn 1–2) is 0.00–0.09 until 419M, **jumps to 0.88 at 445M** and stays
+  ≥ 0.84 (0.98 at the end). s1, s3: ~0 throughout.
+- s2 and s3's Actions/turn and full-deck turns rise together at **~760–840M** (greedy, vs BM+Smithy):
+  s2 0.73 → 1.20 Actions/turn and 18% → 32% of games with a full-deck turn between 734M and 838M;
+  s3 0.69 → 1.07 and 11% → 26% between 734M and 838M. Win rate vs BM+Smithy rises 67% → 72%.
+  By then the LR is ~10% of peak.
+- s1 also improves (63% → 69% vs BM+Smithy) but stays a Smithy/Sentry money deck.
+
+Greedy sweeps: `results/ke1b_sweep_s{1,2,3}.txt`; finals: `results/ke1b_final_s{1,2,3}.txt`.
