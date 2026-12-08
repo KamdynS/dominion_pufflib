@@ -53,6 +53,11 @@ by Claude overnight on Dec 5–6, after Kamdyn said "I want you to really loop o
 | Asking for an outside review, then for the three pre-write-up experiments from it | Dec 7 |
 | Skipping the Dominiate cross-check (no node/npm install on this machine) | Dec 7 |
 | Wanting to write the post personally, with honest attribution | Dec 7 |
+| **Critiquing Claude's Engine Test board** ("you do not understand what makes a good engine"; Cellar and Merchant are engine cards "only if needed") | Dec 7, late |
+| **Designing "Kamdyn's Engine"**: Throne Room, Village, Cellar, Smithy, Council Room, Laboratory, Festival, Market, Chapel, Sentry | Dec 7, late |
+| **The engine criteria, fixed before any run**: "it played the entire hand by the end of the game and tried to buy double provinces and other points after it could draw the whole deck"; all four components (trash, draw, villages, +Buy) is a bonus; win rate reported separately | Dec 7, late |
+| Asking the simulator to track "played full hand"; approving Claude's plan for the board and its yardsticks ("anchor is good", "Can we do both? Dominiate also good") | Dec 7, late |
+| The overnight rules: iterate small before big runs, keep going until there's an answer, no reward shaping / rule changes / training against the hand-coded engine bot / moving the criteria | Dec 7, late |
 
 Kamdyn read the C simulator code but didn't formally review it (no line-by-line sign-off).
 
@@ -76,6 +81,10 @@ Kamdyn read the C simulator code but didn't formally review it (no line-by-line 
 - **The interpretations** in `docs/experiments.md`, including "Deck Top is a money board".
 - **Dec 7**: porting three Dominiate bots as an outside yardstick, the Province-timing table,
   and launching the 1B-step Deck Top runs.
+- **Dec 7–8 (Kamdyn's Engine)**: the plan for the board that Kamdyn approved (open Chapel/Silver,
+  thin, Labs, villages + terminal draw, Throne Room, Market, double-Province); the full-deck-turn
+  counters and `scripts/engine_check.py`; the hand-coded version of the plan (weak, see below); and
+  choosing and running the overnight experiments (3 seeds × 200M, four variations, 3 seeds × 1B).
 
 ### Ideas that came from an LLM review (Dec 7)
 
@@ -98,6 +107,13 @@ It also pushed back on Claude's "Deck Top is a money board" conclusion.
 - The first hand-coded engine bot won 8% vs Big Money because of a Province-timing bug.
 - A "tell me when the runs finish" watcher never fired, which cost about an hour of idle time.
 - Exploring starts made the bot worse (40% vs 57%), on top of Kamdyn's objection.
+- **Claude's Engine Test board "is actually not as good as it could've been"** (Kamdyn): Claude
+  treated Cellar and Merchant as core engine cards, but they are engine cards "only if needed".
+  Kamdyn knows engines better than Claude, so Kamdyn designed the next board.
+- **Claude couldn't hand-code a strong engine for Kamdyn's board**: the best of ~700 tuned settings
+  wins ~37% vs BM+Smithy. It draws its whole deck in 61% of games but never builds the
+  money to double-Province. So there is no in-repo proof that the engine beats money *in this
+  simulator*; that rests on Kamdyn's (and the community's) experience.
 
 ## Timeline
 
@@ -150,6 +166,7 @@ Most of the work happened in about 13 hours, from the afternoon of Dec 5 to abou
 | First Game | Cellar, Market, Merchant, Militia, Mine, Moat, Remodel, Smithy, Village, Workshop | official; card text from Kamdyn |
 | Deck Top | Artisan, Bureaucrat, Council Room, Festival, Harbinger, Laboratory, Moneylender, Sentry, Vassal, Village | official; checked by Kamdyn |
 | Engine Test | Cellar, Festival, Harbinger, Laboratory, Market, Merchant, Moneylender, Remodel, Sentry, Village | **custom**, made by Claude so engines would be strong |
+| Kamdyn's Engine | Cellar, Chapel, Council Room, Festival, Laboratory, Market, Sentry, Smithy, Throne Room, Village | **custom**, designed by Kamdyn with obviously strong engine cards (Dec 7) |
 | Size Distortion, Sleight of Hand, Improvements, Silver & Gold | (lists in `env/dominion/dominion.h`) | official names; **card lists and 7 cards written from memory, not checked** |
 
 ## Finding 1: you get what you reward
