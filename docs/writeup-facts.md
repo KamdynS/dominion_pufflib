@@ -8,9 +8,9 @@ the result files in `results/`, and the session transcripts. It is not a draft o
 **Done:** three 1-billion-step Deck Top runs (`dt1b_anchor_s1/s2/s3`): still money, no engine
 (details under "What didn't work").
 **Done (overnight Dec 7–8):** "Kamdyn's Engine", a board Kamdyn designed with strong engine
-cards. At 200M steps: money in every run. At 1B steps: 2 of 3 seeds learn to thin (Sentry, then
-Chapel) and draw their whole deck; on a 5/2 opening the best one plays Kamdyn's plan almost exactly
-(Finding 5). **SEEDS 4–6 AT 1B STILL RUNNING; numbers below get updated.**
+cards. At 200M steps: money in 9 of 10 runs. At 1B steps: 4 of 6 seeds learn to thin (Sentry,
+sometimes then Chapel) and draw their whole deck; on a 5/2 opening the best one plays Kamdyn's plan
+almost exactly (Finding 5).
 
 ## The story in one paragraph
 
@@ -137,6 +137,7 @@ It also pushed back on Claude's "Deck Top is a money board" conclusion.
 | Dec 7–8, overnight | Kamdyn's Engine: 200M × 3 + 4 variations, all money (Chapel ~never bought) |
 | **Dec 8, ~3am** | **1B × 3 done: s2 opens Chapel/Sentry on 5/2 and draws its whole deck; s3 thins with Sentry** |
 | Dec 8, 3:30–4am | Seeds 1–3 at 200M (Sentry is the gateway); seeds 4–6 at 1B started |
+| Dec 8, ~6:45am | Seeds 4–6 done: s4, s5 draw their deck (Sentry openers), s6 money (Council Room opener) |
 
 Most of the work happened in about 13 hours, from the afternoon of Dec 5 to about 4am on Dec 6.
 
@@ -322,29 +323,37 @@ anchor), BM+Council Room, Dominiate BigSmithy.
   turns in 4000 games). Their probability of buying Chapel with $2 is ≤ 0.003 (0.03 with double
   entropy); at $2 they pass. The 10th (seed 3, second batch) learned Sentry + Chapel thinning and
   draws its deck in 18% of games, but almost never double-Provinces (69% vs BM+Smithy).
-- **1B steps × 3 seeds: two seeds learn thinning and draw their deck.** Finals vs BM+Smithy:
+- **1B steps × 6 seeds: four seeds learn thinning and draw their deck.** Finals vs BM+Smithy:
   - s2: **72% wins**, 1.26 Actions/turn (3.9 in its biggest turn, averaged over games), full-deck turn in **39% of games**,
     and after that 23% of turns buy 2+ VP cards, 7% buy 2+ Provinces. Owns Chapel, Sentry,
     Village/Festival, Smithy, Lab, Market: all four parts. 70.5% vs Dominiate BigSmithy.
-  - s3: 70%, same shape without Chapel (Sentry does the trashing). s1: 67%, money with a Sentry.
+  - s3, s4: 70%, same shape mostly without Chapel (Sentry does the trashing); full-deck turn in
+    34% / 30% of games. s5: 69%, Chapel/Sentry, 22%, rarely double-Provinces.
+  - s1: 67%, money with a Sentry. s6: 63%, Council Room money, never draws its deck.
+  - Head to head vs s6 (the money network from the same recipe): s2 60%, s3 58.5%, s4 57%,
+    s5 55%, s1 50%. More deck-drawing, more wins.
 - **It depends on the opening.** On a 5/2 split (16% of games) s2 opens **Chapel/Sentry** and
   then: **87% wins, draws its whole deck in 98% of games, double-Provinces in 61%.** On 4/3 it
-  plays Smithy Big Money (70.5% wins) and only sometimes builds up later.
+  plays Smithy Big Money (70.5% wins) and only sometimes builds up later. s3–s5 on 5/2: draw
+  their deck in 91–94% of games, double-Province in 24–55%.
 - **A game worth quoting** (`results/ke1b_s2_games.txt`, seed 0): Chapel turn 1, Sentry turn 2,
   Chapel trashes 3 Coppers + Estate, Sentry trashes the rest of the Estates, more Coppers, and
   finally the Chapel; Market ×2, Lab ×4; from turn 11 it draws its whole deck every turn and buys
   Province + Gold, Duchy + Duchy + Province, then Province + Province to end it. Behind 0–21 in
   VP, wins 30–28.
-- **When:** P(Chapel | $2) in s2 jumps from 0.09 to 0.88 between 419M and 445M steps; full-deck
-  turns and Actions/turn then take off around 760–840M (another sudden switch, like Finding 3).
-- **Sentry is the gateway** (13 runs on this board): the $5 opening is settled by ~50M steps.
-  All 9 runs that open Council Room never learn Chapel or draw their deck; of the 4 that open
-  Sentry, 2 learn Chapel and 3 draw their deck in ≥ 18% of games. Claude's reading, not tested:
+- **When:** P(Chapel | $2) in s2 jumps from 0.09 to 0.88 between 419M and 445M steps (s5: from
+  0.19 to 0.91 between 314M and 419M). Full-deck turns and Actions/turn take off around 760–890M
+  in s2, s3 and s4 alike (another sudden switch, like Finding 3), when the learning rate has
+  annealed to ~10% of its peak. s5 rises gradually.
+- **Sentry is the gateway** (16 runs on this board): the $5 opening is settled by ~50M steps.
+  All 10 runs that open Council Room never learn Chapel or draw their deck; of the 6 that open
+  Sentry, 3 learn Chapel and 5 draw their deck in ≥ 18% of games. Claude's reading, not tested:
   Sentry is bought for its own sake, trashing with it makes thin decks pay off, and only then
   does Chapel look good.
 - **Against Kamdyn's criteria:** the minimum is visibly met in the 5/2 games (whole deck drawn,
   then double Provinces and Duchies). Claude's pre-set numeric thresholds for the whole bot
-  (full-deck turn in ≥ 50% of games) are **not** met: 34–39%. Kamdyn's call whether that counts.
+  (full-deck turn in ≥ 50% of games) are **not** met by any seed: 22–39%. Kamdyn's call whether
+  that counts.
 
 ## What didn't work, or is weak
 

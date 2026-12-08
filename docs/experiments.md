@@ -688,3 +688,39 @@ Claude's reading (not tested further): Sentry is the bot's way into thinning. A 
 bought for its own sake early on, and once the bot is trashing with Sentry, thinner decks get
 rewarded and Chapel starts to pay. Runs that commit to Council Room never see a thin deck and
 never try Chapel.
+
+### Three more 1B seeds (4/5/6): 4 of 6 seeds now draw their deck
+
+`KINGDOM=7 PREFIX=ke1b STEPS=1000000000 SEEDS="4 5 6"`, ~174 min. Finals (4000 games, greedy):
+
+| seed | vs BM+Smithy | vs BM+Council Room | vs DM BigSmithy | vs engine bot | Actions/turn | games with a full-deck turn | 2+VP after full | 2+Prov after full | opens on $5 | P(Chapel \| $2) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| s4 | 69.7% | 70.9% | 69.3% | 77.1% | 1.13 | 29.6% | 25.5% | 8.9% | Sentry | 0.04 |
+| s5 | 69.0% | 70.2% | 68.5% | 78.6% | 0.88 | 22.0% | 17.3% | 2.3% | Sentry | 0.99 (from ~314–419M) |
+| s6 | 63.0% | 64.3% | 62.6% | 67.6% | 0.39 | 0% | — | — | Council Room | 0.000 |
+
+By opening (3000 games vs BM+Smithy):
+
+| seed | 4/3 opening: win / full-deck / 2+Prov turn | 5/2 opening | 5/2: win / full-deck / 2+Prov turn |
+|---|---|---|---|
+| s4 | 69.2% / 18.9% / 13.8% | nothing/Sentry | 75.6% / 91.9% / 55.3% |
+| s5 | 66.8% / 8.5% / 2.3% | Chapel/Sentry | 80.3% / 93.7% / 24.0% |
+| s6 | 64.2% / 0% / 1.1% | nothing/Council Room | 61.0% / 0% / 2.2% |
+
+s4 switches in the same window as s2 and s3 (greedy vs BM+Smithy: 13% → 31% of games with a
+full-deck turn and 0.72 → 1.22 Actions/turn between 734M and 891M). s5 rises gradually (7% → 23%
+over the run). Sweeps: `results/ke1b_sweep_s{4,5}.txt`.
+
+**Head to head vs the money seed (s6), 4000 games:** s2 59.8%, s3 58.5%, s4 57.2%, s5 55.4%,
+s1 50.3%. The more a seed draws its deck, the more it beats the money network from the same recipe.
+
+**Updated Sentry-gateway count, all 16 runs on this board:**
+
+| opens on $5 | runs | learned Chapel on $2 | drew its deck in ≥ 18% of games |
+|---|---|---|---|
+| Council Room | 10 (ke s0/s7/s11, 4 variations, ke200 s1/s2, ke1b s6) | 0 | 0 |
+| Sentry | 6 (ke1b s1–s5, ke200 s3) | 3 (ke1b s2, s5; ke200 s3) | 5 (ke1b s2–s5, ke200 s3) |
+
+**1B summary (6 seeds):** 4 draw their whole deck in 22–39% of games (91–98% of 5/2 games) and
+then green in multiples; 1 is money with a Sentry; 1 is Council Room money. None reaches the
+pre-set "≥ 50% of games" threshold.
