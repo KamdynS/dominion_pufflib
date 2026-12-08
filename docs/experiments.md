@@ -653,7 +653,8 @@ and only sometimes builds into an engine later.
   ≥ 0.84 (0.98 at the end). s1, s3: ~0 throughout.
 - s2 and s3's Actions/turn and full-deck turns rise together at **~760–840M** (greedy, vs BM+Smithy):
   s2 0.73 → 1.20 Actions/turn and 18% → 32% of games with a full-deck turn between 734M and 838M;
-  s3 0.69 → 1.07 and 11% → 26% between 734M and 838M. Win rate vs BM+Smithy rises 67% → 72%.
+  s3 0.69 → 1.07 and 11% → 26% between 734M and 838M. Win rate vs BM+Smithy: s2 69.6% → 71.7%
+  (73.7% at 891M), s3 67.3% → 69.1% (71.3% at 891M).
   By then the LR is ~10% of peak.
 - s1 also improves (63% → 69% vs BM+Smithy) but stays a Smithy/Sentry money deck.
 
