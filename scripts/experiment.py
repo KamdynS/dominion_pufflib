@@ -57,7 +57,8 @@ while p.global_step < args["train"]["total_timesteps"]:
         print(f"[{name}] {p.global_step/1e6:6.1f}M  win={env.get('win', 0):.3f} vs_bm={env.get('win_vs_bm', 0):.3f} bm_frac={env.get('bm_frac', 0):.2f} "
               f"vp={env.get('vp', 0):.1f}-{env.get('opp_vp', 0):.1f} "
               f"act/turn={env.get('actions_per_turn', 0):.2f} len={env.get('episode_length', 0):.0f} "
-              f"draw/turn={env.get('draw_per_turn', 0):.2f} prov={env.get('provinces', 0):.2f}"
+              f"draw/turn={env.get('draw_per_turn', 0):.2f} prov={env.get('provinces', 0):.2f} "
+              f"full={env.get('full_turns', 0):.2f} dblprov={env.get('dbl_prov', 0):.2f}"
               + (f" pool_win={env['pool_win']:.3f} pool={env['pool_size']:.0f}" if pool_frac > 0 else ""),
               flush=True)
 

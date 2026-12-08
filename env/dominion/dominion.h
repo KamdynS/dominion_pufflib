@@ -85,7 +85,7 @@ static const CardDef CARDS[NUM_CARDS] = {
 // Recommended kingdoms (2nd edition). Pile order within a kingdom is fixed.
 typedef struct { const char* name; uint8_t cards[10]; } KingdomDef;
 enum { K_FIRST_GAME, K_DECK_TOP, K_ENGINE_TEST, K_SIZE_DISTORTION, K_SLEIGHT_OF_HAND,
-       K_IMPROVEMENTS, K_SILVER_GOLD, NUM_KINGDOMS };  // append only (config uses indices)
+       K_IMPROVEMENTS, K_SILVER_GOLD, K_KAMDYN, NUM_KINGDOMS };  // append only (config uses indices)
 static const KingdomDef KINGDOMS[NUM_KINGDOMS] = {
     [K_FIRST_GAME] = {"First Game", {CELLAR, MARKET, MERCHANT, MILITIA, MINE, MOAT, REMODEL, SMITHY, VILLAGE, WORKSHOP}},
     [K_DECK_TOP]   = {"Deck Top", {ARTISAN, BUREAUCRAT, COUNCIL_ROOM, FESTIVAL, HARBINGER, LABORATORY,
@@ -103,6 +103,10 @@ static const KingdomDef KINGDOMS[NUM_KINGDOMS] = {
                                             POACHER, REMODEL, WITCH}},
     [K_SILVER_GOLD]     = {"Silver & Gold", {BANDIT, BUREAUCRAT, CHAPEL, HARBINGER, LABORATORY, MERCHANT,
                                              MINE, MONEYLENDER, THRONE_ROOM, VASSAL}},
+    // Designed by Kamdyn (2026-12-07) to have obviously strong engine cards: Chapel to thin,
+    // Village/Festival + Smithy/Council Room, Throne Room, Lab, Market for +Buy.
+    [K_KAMDYN]          = {"Kamdyn's Engine", {CELLAR, CHAPEL, COUNCIL_ROOM, FESTIVAL, LABORATORY, MARKET,
+                                               SENTRY, SMITHY, THRONE_ROOM, VILLAGE}},
 };
 #define KINGDOM_FIRST_GAME (KINGDOMS[K_FIRST_GAME].cards)
 #define KINGDOM_DECK_TOP (KINGDOMS[K_DECK_TOP].cards)
@@ -165,6 +169,20 @@ typedef struct {
     uint16_t turn_drawn, turn_buys, turn_coins;  // scratch: this turn
     // Totals for the player's most recently completed turn (for reward shaping).
     uint16_t last_actions, last_drawn, last_buys, last_coins;
+    // "Does it draw its whole deck?" A full-deck turn: when the Buy phase starts, every
+    // card the player owns is in hand or in play (draw pile empty, and nothing in the
+    // discard pile except cards discarded this turn). Decks of 5 or fewer cards don't count.
+    uint16_t full_turns;            // full-deck turns this game
+    uint16_t first_full_turn;       // 1-based turn of the first one (0 = never)
+    uint16_t first_full_owned;      // deck size at that turn
+    uint16_t turns_after_full;      // turns from the first full-deck turn on (inclusive)
+    uint16_t vp_buys_after_full;    // Victory cards bought in those turns
+    uint16_t prov_buys_after_full;  // Provinces bought in those turns
+    uint16_t multi_vp_after_full;   // ... those turns with 2+ Victory cards bought
+    uint16_t multi_prov_after_full; // ... those turns with 2+ Provinces bought
+    uint16_t multi_prov_turns;      // turns with 2+ Provinces bought (whole game)
+    uint16_t turn_old_discard;      // scratch: discard-pile cards from before this turn
+    uint8_t turn_full, turn_vp_buys, turn_prov_buys;  // scratch: this turn
 } PlayerStats;
 
 typedef struct {
@@ -293,6 +311,7 @@ static void shuffle_discard(Game* g, Player* P) {
     }
     P->deck_n = n;
     P->discard_n = 0;
+    P->stats.turn_old_discard = 0;  // the old discard pile is now in the draw pile
     P->known_top = P->public_top = 0;
     for (uint16_t i = n; i > 1; i--) {  // Fisher-Yates
         uint32_t j = rng_below(&g->rng, i);
@@ -432,6 +451,12 @@ static void goto_action_phase(Game* g) {
         P->hand[i] = 0;
     }
     if (silvers) g->coins += g->merchants;  // each Merchant: +$1 on first Silver
+    PlayerStats* S = &P->stats;
+    if (!S->turn_full && P->deck_n == 0 && S->turn_old_discard == 0 && P->owned_n > HAND_SIZE) {
+        S->turn_full = 1;
+        S->full_turns++;
+        if (!S->first_full_turn) { S->first_full_turn = P->turns + 1; S->first_full_owned = P->owned_n; }
+    }
     if (g->coins > P->stats.max_coins_turn) P->stats.max_coins_turn = (uint16_t)g->coins;
     P->stats.turn_coins = (uint16_t)g->coins;
     if (played || g->merchants) {
@@ -469,6 +494,15 @@ static void cleanup(Game* g) {
     S->last_actions = S->turn_actions; S->last_drawn = S->turn_drawn;
     S->last_buys = S->turn_buys; S->last_coins = S->turn_coins;
     S->turn_actions = S->turn_drawn = S->turn_buys = S->turn_coins = 0;
+    if (S->turn_prov_buys >= 2) S->multi_prov_turns++;
+    if (S->first_full_turn) {
+        S->turns_after_full++;
+        S->vp_buys_after_full += S->turn_vp_buys;
+        S->prov_buys_after_full += S->turn_prov_buys;
+        S->multi_vp_after_full += S->turn_vp_buys >= 2;
+        S->multi_prov_after_full += S->turn_prov_buys >= 2;
+    }
+    S->turn_full = S->turn_vp_buys = S->turn_prov_buys = 0;
     LOG(g, "  %s draws:", g->names[g->cur]);
     draw(g, g->cur, HAND_SIZE);
     LOG(g, "\n");
@@ -492,7 +526,8 @@ static void start_turn(Game* g) {
     g->merchants = 0;
     g->ctx = 0;
     g->replay_n = 0;
-    const Player* P = &g->p[g->cur];
+    Player* P = &g->p[g->cur];
+    P->stats.turn_old_discard = P->discard_n;
     if (g->log) {
         fprintf(g->log, "\n--- %s turn %d  [VP %d-%d, Provinces left %d] ---\n  hand: ",
                 g->names[g->cur], P->turns + 1, player_vp(g, 0), player_vp(g, 1),
@@ -916,6 +951,8 @@ static void game_apply(Game* g, int a) {
         g->coins -= g->cost[a];
         g->buys--;
         g->p[g->cur].stats.turn_buys++;
+        if (g->types[a] & T_VICTORY) g->p[g->cur].stats.turn_vp_buys++;
+        if (g->pile_card[a] == PROVINCE) g->p[g->cur].stats.turn_prov_buys++;
         LOG(g, "  %s buys %s\n", who, pile_name(g, a));
         if (g->buys == 0) cleanup(g);
         break;

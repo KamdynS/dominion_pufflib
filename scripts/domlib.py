@@ -16,9 +16,11 @@ import pufferlib.models as models  # noqa: E402
 
 OPP_BM, OPP_RANDOM, OPP_SELFPLAY = 0, 1, 2
 # Scripted opponents by name (see env/dominion/bots.h). dm_* are ported from Dominiate.
-OPPONENTS = {"bm": 0, "random": 1, "engine": 3, "dm_bm": 4, "dm_smithy": 5, "dm_militia": 6}
+OPPONENTS = {"bm": 0, "random": 1, "engine": 3, "dm_bm": 4, "dm_smithy": 5, "dm_militia": 6,
+             "bm_cr": 7, "kengine": 8}
 OPP_LABELS = {"bm": "BigMoney", "random": "Random", "engine": "Engine", "dm_bm": "DM-BigMoney",
-              "dm_smithy": "DM-BigSmithy", "dm_militia": "DM-DoubleMilitia"}
+              "dm_smithy": "DM-BigSmithy", "dm_militia": "DM-DoubleMilitia",
+              "bm_cr": "BM+CouncilRoom", "kengine": "KamdynEngine"}
 
 _vp, _i, _s = ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p
 _SIG = {
@@ -40,6 +42,7 @@ _SIG = {
     "dom_cost": ([_vp, _i], _i),
     "dom_known_top": ([_vp, _i, _i], _i),
     "dom_aside": ([_vp, _i], _i),
+    "dom_stat": ([_vp, _i, _s], _i),
 }
 for _fn in ["dom_owned", "dom_hand", "dom_play", "dom_deck_count", "dom_discard"]:
     _SIG[_fn] = ([_vp, _i, _i], _i)

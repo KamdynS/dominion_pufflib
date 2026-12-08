@@ -62,7 +62,9 @@ void my_log(Log* log, Dict* out) {
     dict_set(out, "draw_per_turn", log->draw_per_turn);
     dict_set(out, "max_coins_turn", log->max_coins_turn);
     dict_set(out, "illegal", log->illegal);
-    dict_set(out, "shaped", log->shaped);
+    // "shaped" (reward shaping) is no longer logged: the logger is at its 31-key limit.
+    dict_set(out, "full_turns", log->full_turns);
+    dict_set(out, "dbl_prov", log->dbl_prov);
     dict_set(out, "own_silver", log->silver);
     dict_set(out, "own_gold", log->gold);
     for (int k = 0; k < 10; k++) dict_set(out, KINGDOM_KEYS[k], log->kingdom[k]);

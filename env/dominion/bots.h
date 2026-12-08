@@ -10,10 +10,10 @@ static inline int bm_draw_card(const Game* g) {
 }
 
 // Big Money + X (X = Smithy or Council Room), exactly as agreed (see docs/rules.md).
-static int bot_bm_smithy(const Game* g) {
+// `smithy` is X's pile (-1 = plain Big Money).
+static int bot_bm_x(const Game* g, const int smithy) {
     const int me = g->dec_player;
     const Player* P = &g->p[me];
-    const int smithy = bm_draw_card(g);  // "smithy" below means the draw card X
 
     switch (g->dec) {
     case DEC_ACTION:
@@ -61,6 +61,9 @@ static int bot_bm_smithy(const Game* g) {
     for (int a = 0; a < NUM_ACTIONS; a++) if (mask[a]) return a;
     return ACT_PASS;
 }
+static int bot_bm_smithy(const Game* g) { return bot_bm_x(g, bm_draw_card(g)); }
+// Big Money + Council Room even where Smithy exists (a second yardstick on Kamdyn's Engine).
+static int bot_bm_council(const Game* g) { return bot_bm_x(g, g->pile_of[COUNCIL_ROOM]); }
 
 // Uniform random legal action (fuzzing, baselines).
 static int bot_random(const Game* g, uint64_t* rng) {
@@ -277,4 +280,132 @@ static int bot_dominiate(const Game* g, int which) {
         break;
     }
     return bot_bm_smithy(g);  // other forced choices (Bureaucrat victim): put back the cheapest Victory
+}
+
+// ---------------------------------------------------------------------------
+// Reference engine for Kamdyn's Engine, written to Kamdyn's plan (2026-12-07):
+//   open Chapel/Silver (Lab/Chapel on 5/2); Chapel away Estates and most Coppers;
+//   Labs first, then pair Village/Festival with Smithy/Council Room; Throne Room once
+//   the deck is thin; Market for +Buy; once the deck draws itself, double-Province.
+//   Cellar and Sentry only if needed (this bot never buys them).
+// EVALUATION ONLY: never a training opponent. Its job is to check that the board and
+// the full-deck counters work, and to be a yardstick. Losing says more about this bot
+// than about the board.
+#ifndef KE_KEEP_MONEY
+#define KE_KEEP_MONEY 6     // Chapel keeps Coppers while the deck's total money would drop below this
+#define KE_READY_DRAW 4     // start Provinces once there are this many draw cards...
+#define KE_READY_MONEY 14   // ...and the deck makes this much money in total
+#define KE_LABS 3           // Labs before branching out
+#define KE_MAX_DRAW 9
+#define KE_RACE 4           // or once this few Provinces are left
+#endif
+
+// Total coins the whole deck can make: treasures, Festival +$2, Market +$1.
+static int ke_money(const Game* g, const Player* P) {
+    return P->owned[COPPER] + 2 * P->owned[SILVER] + 3 * P->owned[GOLD] +
+           2 * own(g, P, FESTIVAL) + own(g, P, MARKET);
+}
+static int ke_trash_copper(const Game* g, const Player* P) {
+    return P->owned[COPPER] > 0 && ke_money(g, P) - 1 >= KE_KEEP_MONEY;
+}
+static int ke_trash_estate(const Game* g) { return g->supply[PROVINCE] >= 5; }
+
+static int bot_kengine(const Game* g) {
+    const int me = g->dec_player;
+    const Player* P = &g->p[me];
+    const int labs = own(g, P, LABORATORY), smithies = own(g, P, SMITHY), crs = own(g, P, COUNCIL_ROOM);
+    const int villages = own(g, P, VILLAGE) + own(g, P, FESTIVAL);
+    const int terms = smithies + crs;
+    const int draw = labs + terms;
+    const int buys = own(g, P, FESTIVAL) + own(g, P, MARKET) + crs;
+    const int money = ke_money(g, P);
+    const int P_left = g->supply[PROVINCE];
+    const int ready = (draw >= KE_READY_DRAW && money >= KE_READY_MONEY) || P_left <= KE_RACE;
+    int i;
+    switch (g->dec) {
+    case DEC_ACTION: {
+        const int junk = P->hand[CURSE] || (P->hand[ESTATE] && ke_trash_estate(g)) ||
+                         (P->hand[COPPER] && ke_trash_copper(g, P));
+        if ((i = in_hand(g, P, VILLAGE)) >= 0) return i;
+        if ((i = in_hand(g, P, FESTIVAL)) >= 0) return i;
+        if ((i = in_hand(g, P, THRONE_ROOM)) >= 0 && P->hand_n >= 2) {
+            for (int k = NUM_BASE_PILES; k < NUM_PILES; k++)
+                if (P->hand[k] && is_action(g, k) && g->pile_card[k] != THRONE_ROOM) return i;
+        }
+        if ((i = in_hand(g, P, LABORATORY)) >= 0) return i;
+        if ((i = in_hand(g, P, MARKET)) >= 0) return i;
+        if ((i = in_hand(g, P, SENTRY)) >= 0) return i;
+        if ((i = in_hand(g, P, CHAPEL)) >= 0 && junk && !ready) return i;
+        if ((i = in_hand(g, P, COUNCIL_ROOM)) >= 0) return i;
+        if ((i = in_hand(g, P, SMITHY)) >= 0) return i;
+        if ((i = in_hand(g, P, CHAPEL)) >= 0 && junk) return i;
+        if ((i = in_hand(g, P, CELLAR)) >= 0 && hand_has(g, P, T_VICTORY | T_CURSE)) return i;
+        return ACT_PASS;
+    }
+    case DEC_THRONE: {
+        // Double the biggest effect: terminal draw, then Lab, Market, Festival, Village.
+        static const uint8_t order[] = {COUNCIL_ROOM, SMITHY, LABORATORY, MARKET, FESTIVAL, VILLAGE,
+                                        SENTRY, CHAPEL, CELLAR};
+        for (unsigned k = 0; k < sizeof(order); k++) if ((i = in_hand(g, P, order[k])) >= 0) return i;
+        return ACT_PASS;
+    }
+    case DEC_CHAPEL:
+        if (P->hand[CURSE]) return CURSE;
+        if (P->hand[ESTATE] && ke_trash_estate(g)) return ESTATE;
+        if (P->hand[COPPER] && ke_trash_copper(g, P)) return COPPER;
+        return ACT_PASS;
+    case DEC_SENTRY_TRASH:
+        for (int k = 0; k < g->aside_n; k++) {
+            int a = g->aside[k];
+            if (a == CURSE || (a == ESTATE && ke_trash_estate(g)) || (a == COPPER && ke_trash_copper(g, P))) return a;
+        }
+        return ACT_PASS;
+    case DEC_SENTRY_DISCARD:
+        for (int k = 0; k < g->aside_n; k++) if (g->types[g->aside[k]] & T_VICTORY) return g->aside[k];
+        return ACT_PASS;
+    case DEC_CELLAR:
+        for (i = 0; i < NUM_PILES; i++) if (P->hand[i] && (g->types[i] & (T_VICTORY | T_CURSE))) return i;
+        return ACT_PASS;
+    case DEC_BUY: {
+        const int c = g->coins, turn = P->turns + 1;
+        const int my_vp = player_vp(g, me), opp_vp = player_vp(g, me ^ 1);
+        if (own(g, P, CHAPEL) == 0 && turn <= 2) {  // opening: get Chapel in
+            if (turn == 1 && c >= 5 && (i = avail(g, LABORATORY)) >= 0) return i;
+            if (turn == 1 && c == 4 && pile_ok(g, SILVER)) return SILVER;
+            if ((i = avail(g, CHAPEL)) >= 0) return i;
+        }
+        if (turn <= 2) {
+            if (c >= 5 && (i = avail(g, LABORATORY)) >= 0) return i;
+            if (c >= 3 && pile_ok(g, SILVER)) return SILVER;
+            return ACT_PASS;
+        }
+        if (c >= 8 && ready && pile_ok(g, PROVINCE) && !(P_left == 1 && my_vp + 6 <= opp_vp)) return PROVINCE;
+        if (c >= 5 && P_left <= 4 && pile_ok(g, DUCHY)) return DUCHY;
+        if (c >= 2 && P_left <= 2 && pile_ok(g, ESTATE)) return ESTATE;
+        if (c >= 5) {
+            if (terms > villages && (i = avail(g, FESTIVAL)) >= 0) return i;
+            if (labs < KE_LABS && (i = avail(g, LABORATORY)) >= 0) return i;
+            if (c >= 6 && money < KE_READY_MONEY && P->owned[GOLD] < 2 && pile_ok(g, GOLD)) return GOLD;
+            if (buys < 2 && (i = avail(g, MARKET)) >= 0) return i;
+            if (crs == 0 && villages > terms && draw < KE_MAX_DRAW && (i = avail(g, COUNCIL_ROOM)) >= 0) return i;
+            if (money < KE_READY_MONEY + 4 && (i = avail(g, FESTIVAL)) >= 0) return i;
+            if (draw < KE_MAX_DRAW && (i = avail(g, LABORATORY)) >= 0) return i;
+            if ((i = avail(g, MARKET)) >= 0) return i;
+            if (c >= 6 && pile_ok(g, GOLD)) return GOLD;
+        }
+        if (c >= 4) {
+            if (own(g, P, THRONE_ROOM) == 0 && draw >= 3 && (i = avail(g, THRONE_ROOM)) >= 0) return i;
+            if (villages >= terms && smithies < 2 && draw < KE_MAX_DRAW && (i = avail(g, SMITHY)) >= 0) return i;
+        }
+        if (c >= 3) {
+            if (terms > 0 && terms >= villages && (i = avail(g, VILLAGE)) >= 0) return i;
+            if (money < KE_READY_MONEY && pile_ok(g, SILVER)) return SILVER;
+            if ((i = avail(g, VILLAGE)) >= 0 && villages < terms + 2) return i;
+        }
+        return ACT_PASS;
+    }
+    default:
+        break;
+    }
+    return bot_bm_smithy(g);  // anything else (e.g. Sentry put-back order): first legal
 }

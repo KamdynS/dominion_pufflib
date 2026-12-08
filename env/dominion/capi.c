@@ -112,6 +112,16 @@ int dom_turns(Handle* h, int p) { return h->env.game.p[p].turns; }
 int dom_actions_played(Handle* h, int p) { return h->env.game.p[p].stats.actions_played; }
 int dom_max_actions_turn(Handle* h, int p) { return h->env.game.p[p].stats.max_actions_turn; }
 int dom_cards_drawn(Handle* h, int p) { return h->env.game.p[p].stats.cards_drawn_actions; }
+// Full-deck-turn stats (PlayerStats in dominion.h), by name.
+int dom_stat(Handle* h, int p, const char* name) {
+    const PlayerStats* S = &h->env.game.p[p].stats;
+#define F(f) if (!strcmp(name, #f)) return S->f;
+    F(full_turns) F(first_full_turn) F(first_full_owned) F(turns_after_full) F(vp_buys_after_full)
+    F(prov_buys_after_full) F(multi_vp_after_full) F(multi_prov_after_full) F(multi_prov_turns)
+    F(max_actions_turn) F(max_coins_turn)
+#undef F
+    return -1;
+}
 int dom_coins(Handle* h) { return h->env.game.coins; }
 int dom_actions(Handle* h) { return h->env.game.actions; }
 int dom_buys(Handle* h) { return h->env.game.buys; }

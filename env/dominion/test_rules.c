@@ -792,6 +792,113 @@ static void test_throne_room(void) {
     CHECK(g.p[1].hand_n == 3 && g.dec == DEC_BUY && g.coins == 4);
 }
 
+// Kamdyn's Engine: Throne Room on each of the board's Actions, and the full-deck counters.
+static void test_kamdyn_engine(void) {
+    Game g = {0};
+    const int K = K_KAMDYN;
+    // Throne Room a Chapel: two separate "trash up to 4".
+    scenario_c(&g, K, C(THRONE_ROOM, CHAPEL, ESTATE, COPPER, COPPER), C(COPPER, COPPER, COPPER), NULL);
+    stepc(&g, THRONE_ROOM); stepc(&g, CHAPEL);
+    CHECK(g.dec == DEC_CHAPEL);
+    stepc(&g, ESTATE); stepc(&g, T_PASS);    // first play: trash 1
+    CHECK(g.dec == DEC_CHAPEL);               // second play
+    stepc(&g, COPPER); stepc(&g, COPPER);
+    CHECK(g.dec == DEC_BUY && g.trash[ESTATE] == 1 && g.trash[COPPER] == 2 && g.p[0].hand_n == 0);
+
+    // Throne Room a Council Room: +8 Cards, +2 Buys, opponent draws 2.
+    scenario_c(&g, K, C(THRONE_ROOM, COUNCIL_ROOM, ESTATE, ESTATE, ESTATE),
+               C(COPPER, COPPER, COPPER, COPPER, COPPER, COPPER, COPPER, COPPER, SILVER), NULL);
+    set_player(&g, 1, C(COPPER, COPPER, COPPER, COPPER, COPPER), C(ESTATE, ESTATE, ESTATE), NULL);  // base piles: pile == card
+    stepc(&g, THRONE_ROOM); stepc(&g, COUNCIL_ROOM);
+    CHECK(g.dec == DEC_BUY && g.buys == 3 && g.coins == 8 && g.p[1].hand_n == 7 && g.p[0].deck_n == 1);
+
+    // Throne Room a Laboratory: +4 Cards, +2 Actions (TR used the only one).
+    scenario_c(&g, K, C(THRONE_ROOM, LABORATORY, SMITHY, ESTATE, ESTATE), C(COPPER, COPPER, COPPER, COPPER), NULL);
+    stepc(&g, THRONE_ROOM); stepc(&g, LABORATORY);
+    CHECK(g.dec == DEC_ACTION && g.actions == 2 && H(&g, 0, COPPER) == 4);
+
+    // Throne Room a Market: +2 Cards, +2 Actions, +2 Buys, +$2.
+    scenario_c(&g, K, C(THRONE_ROOM, MARKET, ESTATE, ESTATE, ESTATE), C(COPPER, COPPER), NULL);
+    stepc(&g, THRONE_ROOM); stepc(&g, MARKET);
+    CHECK(g.dec == DEC_BUY && g.buys == 3 && g.coins == 2 + 2);
+
+    // Throne Room a Village: +2 Cards, +4 Actions.
+    scenario_c(&g, K, C(THRONE_ROOM, VILLAGE, SMITHY, ESTATE, ESTATE), C(COPPER, COPPER, COPPER, COPPER, COPPER), NULL);
+    stepc(&g, THRONE_ROOM); stepc(&g, VILLAGE);
+    CHECK(g.dec == DEC_ACTION && g.actions == 4 && H(&g, 0, COPPER) == 2);
+    stepc(&g, SMITHY);                           // no Actions left in hand: Buy phase
+    CHECK(g.dec == DEC_BUY && g.actions == 3 && g.coins == 5);
+
+    // Throne Room a Sentry: two separate looks at the top 2.
+    scenario_c(&g, K, C(THRONE_ROOM, SENTRY, ESTATE, ESTATE, ESTATE), C(SILVER, ESTATE, COPPER, GOLD, GOLD, GOLD), NULL);
+    stepc(&g, THRONE_ROOM); stepc(&g, SENTRY);   // draws Silver, looks at Estate, Copper
+    CHECK(g.dec == DEC_SENTRY_TRASH && g.aside_n == 2);
+    stepc(&g, ESTATE); stepc(&g, COPPER);        // trash both
+    CHECK(g.dec == DEC_SENTRY_TRASH && g.aside_n == 2);  // second play: draws Gold, looks at Gold, Gold
+    stepc(&g, T_PASS); stepc(&g, T_PASS);        // keep both on top
+    CHECK(g.dec == DEC_BUY && g.trash[ESTATE] == 1 && g.trash[COPPER] == 1 && g.coins == 2 + 3 && g.p[0].deck_n == 2);
+
+    // Throne Room with no other Action in hand: nothing to choose.
+    scenario_c(&g, K, C(THRONE_ROOM, ESTATE, ESTATE, COPPER, COPPER), NULL, NULL);
+    stepc(&g, THRONE_ROOM);
+    CHECK(g.dec == DEC_BUY && g.coins == 2);
+
+    // --- Full-deck turns ---
+    // Two Labs draw the last 4 cards: full deck.
+    scenario_c(&g, K, C(LABORATORY, LABORATORY, COPPER, COPPER, COPPER), C(COPPER, COPPER, COPPER, COPPER), NULL);
+    stepc(&g, LABORATORY); stepc(&g, LABORATORY);
+    CHECK(g.dec == DEC_BUY && g.p[0].stats.turn_full == 1 && g.p[0].stats.full_turns == 1);
+    CHECK(g.p[0].stats.first_full_turn == 1 && g.p[0].stats.first_full_owned == 9);
+
+    // One card left in the draw pile: not full.
+    scenario_c(&g, K, C(LABORATORY, COPPER, COPPER, COPPER, COPPER), C(COPPER, COPPER, COPPER), NULL);
+    stepc(&g, LABORATORY);
+    CHECK(g.dec == DEC_BUY && g.p[0].stats.full_turns == 0);
+
+    // Cards discarded THIS turn (Cellar) don't stop a full deck.
+    scenario_c(&g, K, C(CELLAR, ESTATE, COPPER, COPPER, COPPER), C(COPPER), NULL);
+    stepc(&g, CELLAR); stepc(&g, ESTATE); stepc(&g, T_PASS);
+    CHECK(g.dec == DEC_BUY && g.p[0].deck_n == 0 && g.p[0].discard_n == 1 && g.p[0].stats.full_turns == 1);
+
+    // A card in the discard pile from an earlier turn does.
+    scenario_c(&g, K, C(LABORATORY, COPPER, COPPER, COPPER, COPPER), C(COPPER, COPPER), NULL);
+    g.p[0].discard[ESTATE]++; g.p[0].discard_n++; g.p[0].owned[ESTATE]++; g.p[0].owned_n++;
+    g.p[0].stats.turn_old_discard = 1;
+    stepc(&g, LABORATORY);
+    CHECK(g.dec == DEC_BUY && g.p[0].deck_n == 0 && g.p[0].stats.full_turns == 0);
+
+    // ...unless a reshuffle moves it into the draw pile and it gets drawn.
+    scenario_c(&g, K, C(LABORATORY, COPPER, COPPER, COPPER, COPPER), NULL, NULL);
+    g.p[0].discard[ESTATE] += 2; g.p[0].discard_n += 2; g.p[0].owned[ESTATE] += 2; g.p[0].owned_n += 2;
+    g.p[0].stats.turn_old_discard = 2;
+    stepc(&g, LABORATORY);                       // shuffles, draws both Estates
+    CHECK(g.dec == DEC_BUY && H(&g, 0, ESTATE) == 2 && g.p[0].stats.full_turns == 1);
+
+    // A deck of 5 cards is always "fully drawn": doesn't count.
+    scenario_c(&g, K, C(COPPER, COPPER, COPPER, COPPER, COPPER), NULL, NULL);
+    CHECK(g.dec == DEC_BUY && g.p[0].stats.full_turns == 0);
+
+    // Full deck, then a double Province: counted as a 2+ Province turn after the first full turn.
+    scenario_c(&g, K, C(LABORATORY, FESTIVAL, GOLD, GOLD, GOLD), C(GOLD, GOLD), NULL);
+    stepc(&g, LABORATORY); stepc(&g, FESTIVAL);
+    CHECK(g.dec == DEC_BUY && g.coins == 17 && g.buys == 2 && g.p[0].stats.turn_full);
+    stepc(&g, PROVINCE); stepc(&g, PROVINCE);    // second buy ends the turn
+    const PlayerStats* S = &g.p[0].stats;
+    CHECK(g.cur == 1 && S->multi_prov_turns == 1 && S->multi_prov_after_full == 1 && S->turns_after_full == 1);
+    CHECK(S->vp_buys_after_full == 2 && S->prov_buys_after_full == 2 && S->multi_vp_after_full == 1);
+    CHECK(S->turn_full == 0 && S->turn_prov_buys == 0);  // scratch reset
+
+    // Reference engine bot: opening buys and Chapel choices.
+    scenario_c(&g, K, C(COPPER, COPPER, COPPER, COPPER, ESTATE), NULL, NULL);
+    CHECK(bot_kengine(&g) == SILVER);            // turn 1, $4: Silver (Chapel next turn)
+    scenario_c(&g, K, C(COPPER, COPPER, COPPER, ESTATE, ESTATE), NULL, NULL);
+    CHECK(bot_kengine(&g) == g.pile_of[CHAPEL]); // turn 1, $3: Chapel
+    scenario_c(&g, K, C(CHAPEL, ESTATE, COPPER, COPPER, COPPER), C(SILVER, COPPER, COPPER, COPPER, ESTATE), NULL);
+    g.p[0].turns = 3;
+    stepc(&g, CHAPEL);
+    CHECK(g.dec == DEC_CHAPEL && bot_kengine(&g) == ESTATE);
+}
+
 // ---------------------------------------------------------------------------
 // Fuzzing: card conservation and bookkeeping after every single step.
 static int invariants_ok(const Game* g, const int* totals) {
@@ -832,16 +939,17 @@ static void fuzz(int kingdom, int games, int p0_bm, int p1_bm) {
         uint8_t mask[NUM_ACTIONS];
         while (!g.game_over) {
             if (game_legal(&g, mask) < 1) { bad++; fprintf(stderr, "  no legal action, seed %d\n", s); break; }
-            int bm = g.dec_player == 0 ? p0_bm : p1_bm;
-            int a = bm ? bot_bm_smithy(&g) : bot_random(&g, &rng);
+            int bm = g.dec_player == 0 ? p0_bm : p1_bm;  // 0 random, 1 BM, 2 Kamdyn's engine bot
+            int a = bm == 2 ? bot_kengine(&g) : bm ? bot_bm_smithy(&g) : bot_random(&g, &rng);
             if (game_step(&g, a)) { bad++; fprintf(stderr, "  illegal %d, seed %d\n", a, s); break; }
             steps++;
             if (!invariants_ok(&g, totals)) { bad++; fprintf(stderr, "  invariant broken, seed %d\n", s); break; }
         }
         capped += g.truncated;
     }
+    static const char* names[] = {"random", "bm", "kengine"};
     printf("  fuzz %-10s %s vs %s: %d games, %ld steps, %d turn-capped\n", KINGDOMS[kingdom].name,
-           p0_bm ? "bm" : "random", p1_bm ? "bm" : "random", games, steps, capped);
+           names[p0_bm], names[p1_bm], games, steps, capped);
     CHECK(bad == 0);
 }
 
@@ -875,6 +983,10 @@ int main(void) {
     test_library();
     test_throne_room();
     test_dominiate_bots();
+    test_kamdyn_engine();
+    fuzz(K_KAMDYN, 5000, 2, 1);
+    fuzz(K_KAMDYN, 5000, 2, 0);
+    fuzz(K_KAMDYN, 2000, 2, 2);
     for (int k = 0; k < NUM_KINGDOMS; k++) {
         fuzz(k, 20000, 0, 0);
         fuzz(k, 20000, 0, 1);

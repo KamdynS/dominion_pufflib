@@ -27,7 +27,9 @@
 
 enum Opponent { OPP_BM_SMITHY = 0, OPP_RANDOM = 1, OPP_SELFPLAY = 2, OPP_ENGINE = 3,
                 // Dominiate ports (bots.h), evaluation only:
-                OPP_DM_BIG_MONEY = 4, OPP_DM_BIG_SMITHY = 5, OPP_DM_DBL_MILITIA = 6 };
+                OPP_DM_BIG_MONEY = 4, OPP_DM_BIG_SMITHY = 5, OPP_DM_DBL_MILITIA = 6,
+                // Kamdyn's Engine yardsticks (bots.h), evaluation only:
+                OPP_BM_COUNCIL = 7, OPP_KENGINE = 8 };
 enum { KINGDOM_RANDOM = -1 };  // pick a kingdom uniformly per game
 
 // RL action space: 0..NUM_CARDS-1 = "this card", DOM_PASS = pass/done.
@@ -81,6 +83,8 @@ typedef struct {
     float max_coins_turn;
     float illegal;            // should stay 0 with masking
     float shaped;             // shaping reward per game
+    float full_turns;         // full-deck turns per game (see PlayerStats)
+    float dbl_prov;           // turns with 2+ Provinces bought, per game
     float silver, gold;       // final deck composition: Silver, Gold, and
     float kingdom[10];        // ... each kingdom pile in the kingdom's order
     float n;                  // required last
@@ -243,6 +247,8 @@ static void run_opponent(Dominion* env) {
         int o = env->game_opp;
         int a = o == OPP_RANDOM ? bot_random(g, &env->bot_rng)
               : o == OPP_ENGINE ? bot_engine(g)
+              : o == OPP_BM_COUNCIL ? bot_bm_council(g)
+              : o == OPP_KENGINE ? bot_kengine(g)
               : o >= OPP_DM_BIG_MONEY ? bot_dominiate(g, o - OPP_DM_BIG_MONEY) : bot_bm_smithy(g);
         game_step(g, a);
     }
@@ -299,6 +305,8 @@ static void add_log(Dominion* env, float reward) {
     l->max_coins_turn += P->stats.max_coins_turn;
     l->illegal += env->illegal;
     l->shaped += env->shaped[0];
+    l->full_turns += P->stats.full_turns;
+    l->dbl_prov += P->stats.multi_prov_turns;
     l->silver += P->owned[SILVER];
     l->gold += P->owned[GOLD];
     for (int k = 0; k < 10; k++) l->kingdom[k] += P->owned[NUM_BASE_PILES + k];
