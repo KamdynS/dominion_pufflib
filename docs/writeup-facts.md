@@ -22,7 +22,9 @@ rediscovered well-known Dominion strategies on its own. On one board, after abou
 million training steps, every run suddenly switched from a money strategy to an *engine* (a
 deck that chains many Action cards in one turn). Left alone, self-play then drifted into a
 rock-paper-scissors trap: it kept beating its own past selves while getting worse against
-plain Big Money. Mixing 20% Big Money games into training fixed it.
+plain Big Money. Mixing 20% Big Money games into training fixed it. On a board Kamdyn designed
+for engines, 200M steps gave only money, but with 1B steps 4 of 6 runs learned to trash (Sentry,
+then sometimes Chapel) and draw their whole deck, reliably so after a 5/2 opening.
 
 ## Who pushed what
 
