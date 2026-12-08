@@ -533,7 +533,7 @@ engine cards — "Kamdyn's Engine".
 ## 2026-12-07 — Kamdyn's Engine (kingdom 7), anchored, 3 seeds × 200M steps
 
 Kamdyn designed this board to have obviously strong engine cards: **Throne Room, Village,
-Cellar, Smithy, Council Room, Laboratory, Festival, Market, Chapel, Sentry.** His plan:
+Cellar, Smithy, Council Room, Laboratory, Festival, Market, Chapel, Sentry.** Their plan:
 open Chapel/Silver, Chapel away Estates and Coppers, Labs, pair Village/Festival with
 Smithy/Council Room, Throne Room and Market, then double-Province once the deck draws itself.
 Cellar and Sentry only if needed.
@@ -569,3 +569,35 @@ best of ~700 grid settings wins ~37–39% vs BM+Smithy (36% vs BM+Council Room).
 its whole deck (61% of games, first around turn 8) but makes too little money to
 double-Province (0.1% of turns). So it validates the counters, not the plan; a strong engine
 bot is beyond what Claude managed to hand-code (same as on Deck Top and First Game).
+
+### Variations (1 seed each, 200M steps, kingdom 7) — `scripts/run_kamdyn_variants.sh`
+
+Each changes one thing from the anchored recipe above. ~65 min for all four in parallel.
+
+| run | change | vs BM+Smithy | vs BM+Council Room | vs DM BigSmithy | vs engine bot | Actions/turn | full-deck turns |
+|---|---|---|---|---|---|---|---|
+| ke_noanchor_s0 | no BM anchor games (pure past-self pool) | 62.5% | 63.4% | 62.2% | 68.1% | 0.40 | 0 in 4000 games |
+| ke_ent06_s0 | entropy 0.06 (double) | 57.1% | 57.5% | 56.0% | 58.8% | 0.34 | 0 |
+| ke_lam095_s0 | GAE λ 0.95 | 62.9% | 63.6% | 61.9% | 72.3% | 0.41 | 0 |
+| ke_big_s0 | MLP 3×256 (≈ 4× params) | 63.1% | 63.0% | 61.9% | 69.2% | 0.40 | 0 |
+
+(4000 games each, final checkpoints, greedy.) Every checkpoint of every variant (26M, 52M, …,
+183M, final; 1000 games vs BM+Smithy) has **zero full-deck turns**, max Actions in one turn
+≤ 1.5 on average, verdict "no". Same deck as the main runs: Smithy ~1.1, Council Room ~0.7,
+Market ~0.5, Copper ~7.6, Silver ~3.7, Gold ~3.6; Chapel 0.0–0.1.
+
+**Why: the network never tries Chapel.** Average action probabilities when buying on turns
+1–4 (`opening.py`, 1000 games vs BM+Smithy, the network's own sampling distribution, not greedy):
+
+| run | Chapel at $2 | what it does at $2 | opening (4/3 / 5/2) |
+|---|---|---|---|
+| ke_anchor_s0 | ≤ 0.003 | pass 0.84–0.91, Copper 0.08–0.17 | Silver/Smithy / nothing+Council Room |
+| ke_noanchor_s0 | ≤ 0.001 | pass 0.87–0.94 | same |
+| ke_lam095_s0 | 0.000 | pass 0.91–0.98 | same |
+| ke_big_s0 | ≤ 0.002 | pass 0.81–0.88 | same |
+| ke_ent06_s0 | 0.02–0.03 | pass 0.55–0.61, Copper 0.33–0.35 | Silver/Smithy / nothing+Smithy or Council Room |
+
+At $3–$5 Chapel is ≤ 0.004 everywhere. So in training the bot buys a Chapel in well under 1
+opening in 100 (and even then it has to *play* it well and follow up with the right cards
+before thinning pays off). With win/loss reward only, nothing pulls it toward that. Doubling
+entropy made it a bit more likely to try Chapel but mostly made it play worse (57% vs 63%).
